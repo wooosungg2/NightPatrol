@@ -1,4 +1,5 @@
 using System.Collections;
+using NightPatrol.Demo;
 using NightPatrol.Menu;
 using NightPatrol.Run;
 using TMPro;
@@ -32,7 +33,7 @@ namespace NightPatrol.Title
         {
             if (menu == null) menu = GetComponent<PauseMenu>();
             if (menu == null) menu = FindAnyObjectByType<PauseMenu>();
-            if (versionText != null) versionText.text = "v" + Application.version;
+            if (versionText != null) versionText.text = VersionText(Application.version, DemoBuild.IsOn);
         }
 
         private void OnEnable()
@@ -55,6 +56,9 @@ namespace NightPatrol.Title
             }
             menu.OpenTitle();
         }
+
+        /// <summary>버전 글자: "v0.1", 시연 빌드면 "v0.1 · 시연 빌드" (맞는 실행 파일을 켰는지 시작 화면에서 바로 보이게)</summary>
+        public static string VersionText(string version, bool demo) => "v" + version + (demo ? " · " + DemoBuild.Label : "");
 
         /// <summary>근무 시작: 화면을 검게 덮고 게임 씬을 불러온다. 이미 넘어가는 중이거나 씬을 찾을 수 없으면 무시</summary>
         public void StartShift()

@@ -48,13 +48,17 @@ namespace NightPatrol
 
 		IEnumerator Play()
 		{
-			// 화면이 아직 어두울 때 첫 지점(엘리베이터 밖) 쪽을 미리 보게 한다.
-			// 엘리베이터에 타면 보통 안쪽 벽을 보고 서 있어서, 그대로 걸으면 뒤로 180° 돈 뒤 복도에서 또 90°씩 돌아 '한 바퀴' 도는 것처럼 보임
+			// 도착 연출(엘리베이터 운행·문 열림)이 끝나기 전에 첫 지점(엘리베이터 밖) 쪽을 보게 한다.
+			// 엘리베이터에 타면 보통 안쪽 벽을 보고 서 있어서, 그대로 걸으면 뒤로 180° 돈 뒤 복도에서 또 90°씩 돌아 '한 바퀴' 도는 것처럼 보임.
+			// 12/02부터 층 이동에 검은 화면이 없어서(닫힌 칸 안에서 덜컹거리며 운행) 한 번에 돌리면 튀어 보이므로 turnSpeed로 천천히 돌아선다
 			var early = PlayerControl.Current;
-			if (early != null) FaceToward(early.transform, transform.TransformPoint(path[0]));
-
-			// 도착 연출(밝아짐·엘리베이터 문 열림)이 끝날 때까지
-			while (transition != null && transition.IsBusy) yield return null;
+			Vector3 first = transform.TransformPoint(path[0]);
+			while (transition != null && transition.IsBusy)
+			{
+				if (early != null) TurnToward(early.transform, first, turnSpeed * Time.deltaTime);
+				yield return null;
+			}
+			if (early != null) FaceToward(early.transform, first);
 			var pc = PlayerControl.Current;
 			if (pc == null) yield break;
 			pc.Lock(this, true);
@@ -94,6 +98,13 @@ namespace NightPatrol
 			yield return new WaitForSeconds(pause);
 			if (transition != null && !transition.IsBusy) transition.EndShift();
 			routine = null;
+		}
+
+		static void TurnToward(Transform t, Vector3 target, float maxDegrees)
+		{
+			Vector3 to = target - t.position; to.y = 0f;
+			if (to.sqrMagnitude < 0.01f) return;
+			t.rotation = Quaternion.RotateTowards(t.rotation, Quaternion.LookRotation(to.normalized, Vector3.up), maxDegrees);
 		}
 
 		static void FaceToward(Transform t, Vector3 target)

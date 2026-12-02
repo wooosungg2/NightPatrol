@@ -130,6 +130,7 @@ GameObject:
   - component: {fileID: 182743939}
   - component: {fileID: 182743941}
   - component: {fileID: 182743940}
+  - component: {fileID: 182743942}
   m_Layer: 0
   m_Name: Canvas
   m_TagString: Untagged
@@ -207,6 +208,27 @@ Canvas:
   m_SortingLayerID: 0
   m_SortingOrder: 0
   m_TargetDisplay: 0
+--- !u!114 &182743942
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 182743938}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 717f4bb5149149feac5cd9be2aa4f6b3, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: NightPatrol.Look::NightPatrol.Look.FontRestyle
+  titleFont: {fileID: 12800000, guid: 192201f993274ba9902faadaddd1832b, type: 3}
+  bodyFont: {fileID: 12800000, guid: 23286b9fc2eb454aa0ee777aba930c0a, type: 3}
+  autoBySize: 1
+  titleSizeAtLeast: 60
+  titleTargets: []
+  bodyTargets: []
+  titleSpacing: 18
+  titleColor: {r: 0.93, g: 0.92, b: 0.88, a: 1}
+  overrideTitleColor: 1
 --- !u!1 &435666851
 GameObject:
   m_ObjectHideFlags: 0

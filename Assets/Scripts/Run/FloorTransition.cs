@@ -9,8 +9,9 @@ using UnityEngine;
 namespace NightPatrol.Run
 {
     /// <summary>
-    /// 층 이동 연출. 엘리베이터 E → 조작 잠금·판정 고정 → 문 닫힘 → 화면 어두워짐 → (어두운 동안) 판정 적용·층 바꾸기 → "N층" →
-    /// 화면 밝아짐 → 문 열림 → 잠금 해제. 실패하면 어두운 동안 시작 자리로 옮겨진 뒤 졸다 깨는 연출(기획서 3.3).
+    /// 층 이동 연출. 엘리베이터 E → 조작 잠금·판정 고정 → 문 닫힘 → 덜컹거리며 운행 (닫힌 칸 안이라 밖이 안 보이는 동안 판정 적용·층 바꾸기) →
+    /// 도착(띵) → 문 열림 → 잠금 해제 (12/02 사용자: 검은 화면·"N층" 대신). 실패, 문이 없거나 안 닫힘, 판정 오류, Fade Between Floors를 켜면
+    /// 예전처럼 화면 어두워짐 → (어두운 동안) 적용 → "N층" → 밝아짐. 실패하면 어두운 동안 시작 자리로 옮겨진 뒤 졸다 깨는 연출(기획서 3.3).
     /// 1층 도착(클리어) 뒤 엘리베이터를 한 번 더 타면 퇴근: 어두워짐 → "근무 종료" → 처음으로 (엔딩이 정해지기 전 임시 끝).
     /// 잠그는 것: 이동·시점·E·일지(들고 있었으면 내림). Player 프리팹의 HUD에 붙는다.
     /// 판정·층 진행 규칙은 PatrolRun 그대로 — 여기는 그 바깥을 감싸기만 한다.
@@ -44,12 +45,20 @@ namespace NightPatrol.Run
         [SerializeField] private string endCaption = "근무 종료";
         [Tooltip("퇴근 글을 보여 주는 시간(초). 끝나면 처음(5층 1회차)으로")]
         [SerializeField] private float endSeconds = 3f;
+        [Header("엘리베이터 운행 (검은 화면 대신)")]
+        [Tooltip("문이 닫힌 뒤 덜컹거리며 내려가는 시간(초). 가운데쯤 층이 바뀐다 (닫힌 칸 안이라 밖이 안 보임)")]
+        [SerializeField, Min(0f)] private float rideSeconds = 2.2f;
+        [Tooltip("운행 중 화면 흔들림 세기 (0 = 안 흔듦). ESC 설정의 화면 흔들림을 끄면 안 흔듦")]
+        [SerializeField, Range(0f, 2f)] private float rideShake = 1f;
+        [Tooltip("켜면 예전처럼 층마다 검은 화면 + \"N층\"")]
+        [SerializeField] private bool fadeBetweenFloors = false;
         private PlayerLook look;
         private PlayerControl control;
         private PlayerInteractor interactor;
         private JournalHolder journal;
         private PatrolRun subscribedRun;
         private Coroutine startFade;
+        private PlayerFeel feel;
 
         /// <summary>연출 중인지 (이 동안 엘리베이터는 다시 안 눌림)</summary>
         public bool IsBusy { get; private set; }
@@ -58,6 +67,10 @@ namespace NightPatrol.Run
         /// (메뉴가 시간을 멈추면 페이드도 멈춰 검은 화면 아래 메뉴가 안 보임)
         /// </summary>
         public bool IsScreenCovered => IsBusy || startFade != null;
+        /// <summary>지금 엘리베이터 덜컹임 세기 (0 = 운행 중 아님). 화면 흔들림(PlayerFeel)에 넣고, 운행 소리 같은 연출도 읽을 수 있다</summary>
+        public float RideShake { get; private set; }
+        /// <summary>화면이 실제로 검게 덮였는지 (게임 시작 페이드, 실패·예전 방식 하행·퇴근의 검은 화면). 엘리베이터 운행 중에는 아님</summary>
+        public bool IsScreenDark => startFade != null || (fader != null && fader.Alpha > 0.01f);
         /// <summary>하행 연출 시작 (예: 문 닫히는 소리, 버튼음)</summary>
         public event Action DescendStarted;
         /// <summary>하행 성공 후 "N층"을 띄우기 직전, 도착한 층 번호 (예: "띵" 소리)</summary>
@@ -97,6 +110,7 @@ namespace NightPatrol.Run
             subscribedRun = null;
             StopAllCoroutines();
             startFade = null;
+            SetShake(0f);
             if (IsBusy && HasDoors) doors.SetOpenImmediate(true);   // 문이 닫힌 채로 멈추지 않게
             End();
             SetCaption(string.Empty);
@@ -134,6 +148,53 @@ namespace NightPatrol.Run
             StartCoroutine(EndShiftRoutine());
         }
 
+        /// <summary>
+        /// 시연 비상 키 (DemoScenario): 판정 없이 다음 층으로(toNextFloor) 또는 지금 층을 처음부터.
+        /// 화면이 어두운 동안 층을 바꾸고 시작 자리(엘리베이터 앞)로 옮긴 뒤, 다음 층이면 "N층"을 띄운다.
+        /// 2층에서 넘기면 1층 도착(클리어)이라 엔딩이 이어진다. 연출 중·클리어 뒤·이 컴포넌트가 꺼져 있으면 무시
+        /// </summary>
+        public void Skip(bool toNextFloor)
+        {
+            if (IsBusy || !isActiveAndEnabled || run == null || run.IsCleared) return;
+            StartCoroutine(SkipRoutine(toNextFloor));
+        }
+
+        private IEnumerator SkipRoutine(bool toNextFloor)
+        {
+            Begin();
+            if (toNextFloor) SafeEvent.Raise(DescendStarted, this);   // 엘리베이터 소리는 내려갈 때만
+            if (fader != null) yield return fader.FadeTo(1f, fadeSeconds);
+            bool moved;
+            try
+            {
+                if (toNextFloor) run.Descend(true);
+                else run.RestartFloor();
+                MoveToStart();
+                moved = true;
+            }
+            catch (Exception e)
+            {
+                Debug.LogException(e, this);
+                moved = false;
+            }
+            if (moved && toNextFloor)
+            {
+                SafeEvent.Raise(Arrived, run.CurrentFloor, this);
+                SetCaption($"{run.CurrentFloor}층");
+                yield return new WaitForSeconds(holdSeconds);
+            }
+            SetCaption(string.Empty);
+            if (fader != null) yield return fader.FadeTo(0f, fadeSeconds);
+            End();
+        }
+
+        // 시작 자리(5층 경비 데스크 앞 = 모든 층의 엘리베이터 앞)로. 시작 자리가 없으면 그 자리에 둔다
+        private void MoveToStart()
+        {
+            var start = run.StartPoint;
+            if (player != null && start != null) player.Teleport(start.position, start.rotation);
+        }
+
         private IEnumerator EndShiftRoutine()
         {
             Begin();
@@ -149,7 +210,16 @@ namespace NightPatrol.Run
             Begin();
             var judgment = JudgeNow();   // 누른 순간의 상태로 고정 — 문이 닫히는 동안 켜진 이상현상까지 요구하지 않게
             SafeEvent.Raise(DescendStarted, this);
+            // 통과면 검은 화면 없이 닫힌 칸 안에서 운행. 실패(경비석으로 옮김)·판정 오류·문이 없거나 안 닫힘은 밖이 보일 수 있어 예전처럼 어둡게
+            bool ride = !fadeBetweenFloors && judgment != null && judgment.Passed && HasDoors;
+            SetLookFree(ride);   // 12/02: 내려가는 동안 둘러볼 수 있게 (이동·E·일지·휴대폰은 잠금)
             yield return WaitDoors(false);
+            if (ride && doors.IsClosed)
+            {
+                yield return RideRoutine(judgment);
+                yield break;
+            }
+            SetLookFree(false);
             if (fader != null) yield return fader.FadeTo(1f, fadeSeconds);
 
             var result = ApplyInTheDark(judgment);
@@ -175,6 +245,67 @@ namespace NightPatrol.Run
                 yield return WaitDoors(true);
             }
             End();
+        }
+
+        // 덜컹거리며 운행: 가운데쯤(문이 닫혀 밖이 안 보임) 판정을 적용해 층을 바꾸고, 다 내려오면 도착(띵) → 문 열림
+        private IEnumerator RideRoutine(FloorJudgment judgment)
+        {
+            float half = rideSeconds * 0.5f;
+            float t = 0f;
+            for (; t < half; t += Time.deltaTime)
+            {
+                SetShake(rideShake * RideEnvelope(t, rideSeconds));
+                yield return null;
+            }
+            var result = ApplyInTheDark(judgment);
+            if (run.IsCleared) SetLookFree(false);   // 1층 도착: 엔딩 걷기가 출구 쪽으로 돌려세우므로 시점을 다시 잠금
+            if (result == DescendResult.Failed)
+            {
+                // 고정한 판정은 통과였는데 적용에서 실패한 경우 (드묾): 이미 경비석으로 옮겨졌으니 어둡게 덮고 깨어나기
+                SetShake(0f);
+                SetLookFree(false);
+                if (fader != null) fader.SetAlpha(1f);
+                if (HasDoors) doors.SetOpenImmediate(true);
+                yield return WakeUp();
+                End();
+                yield break;
+            }
+            for (; t < rideSeconds; t += Time.deltaTime)
+            {
+                SetShake(rideShake * RideEnvelope(t, rideSeconds));
+                yield return null;
+            }
+            SetShake(0f);
+            if (result == DescendResult.Descended) SafeEvent.Raise(Arrived, run.CurrentFloor, this);
+            else Debug.LogError("[Transition] 하행 판정 중 오류 — 층 상태를 확인하세요", this);
+            yield return WaitDoors(true);
+            End();
+        }
+
+        /// <summary>
+        /// 운행 t초째의 덜컹임 세기 (전체 seconds초): 출발할 때 한 번 덜컹 → 내려가는 동안 잔잔히 떨림 → 멈출 때 한 번 덜컹 → 0
+        /// </summary>
+        public static float RideEnvelope(float t, float seconds)
+        {
+            if (seconds <= 0f || t < 0f || t > seconds) return 0f;
+            float steady = 0.45f * Mathf.Clamp01(t / 0.3f) * Mathf.Clamp01((seconds - t) / 0.4f);
+            float start = Mathf.Exp(-t * 10f);
+            float stop = 0.8f * Mathf.Exp(-(seconds - t) * 10f);
+            return Mathf.Clamp(steady + start + stop, 0f, 1.5f);
+        }
+
+        // 연출 잠금(Begin) 중 시점만 풀거나 다시 잠근다. 이동·E·일지·휴대폰은 그대로 잠김 (End에서 모두 풂)
+        private void SetLookFree(bool free)
+        {
+            if (look != null) look.SetBlocked(this, !free);
+        }
+
+        // 화면 흔들림은 PlayerFeel이 카메라에 더한다 (걷는 흔들림과 같은 곳, 설정의 화면 흔들림을 끄면 안 흔듦)
+        private void SetShake(float strength)
+        {
+            RideShake = strength;
+            if (feel == null && player != null) feel = player.GetComponent<PlayerFeel>();
+            if (feel != null) feel.Shake = strength;
         }
 
         private IEnumerator WaitDoors(bool open)

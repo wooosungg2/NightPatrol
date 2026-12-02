@@ -89,6 +89,11 @@ namespace NightPatrol.Run
         public event Action<int> FloorReset;
         /// <summary>사물·FloorReset 초기화 뒤, 점검 항목 생성 전. 이상현상·표지판은 여기서 바꾼다. 시작 이유는 LastStart.</summary>
         public event Action<int> FloorStarted;
+        /// <summary>
+        /// FloorStarted 구독자가 모두 끝난 직후 (같은 층 시작 안에서, 사진 기준·점검 항목보다 먼저).
+        /// 시연 빌드(DemoScenario)가 무작위로 켜진 이상현상을 정해 둔 것으로 바꾸는 자리 — FloorStarted 구독 순서에 기대지 않으려고 따로 둔다
+        /// </summary>
+        public event Action<int> AfterFloorStarted;
         /// <summary>실패한 층. 바로 이어서 첫 층의 FloorStarted가 온다</summary>
         public event Action<int> Failed;
         /// <summary>마지막 층 도착. 이때는 FloorStarted가 오지 않는다</summary>
@@ -213,6 +218,7 @@ namespace NightPatrol.Run
             if (judgment == null || judgment.Floor != CurrentFloor || judgment.Attempt != Attempt) judgment = Judge();
             if (!judgment.Passed)
                 Debug.Log($"[Run] {CurrentFloor}층 판정 — {judgment.Reason}" +
+                          (judgment.Unfinished.Count > 0 ? $" (미처리: {string.Join(", ", judgment.Unfinished)})" : "") +
                           (judgment.Unphotographed.Count > 0 ? $" (안 찍음: {string.Join(", ", judgment.Unphotographed)})" : ""), this);
             Descend(judgment.Passed);
         }
@@ -282,7 +288,7 @@ namespace NightPatrol.Run
             }
         }
 
-        // 사물 초기화·Id 표 → FloorReset(조명 복구 등) → FloorStarted(이상현상 등) → 점검 항목 → 일지(TasksChanged)
+        // 사물 초기화·Id 표 → FloorReset(조명 복구 등) → FloorStarted(이상현상 등) → AfterFloorStarted(시연 시나리오) → 점검 항목 → 일지(TasksChanged)
         private void StartFloor()
         {
             IsStartingFloor = true;
@@ -308,6 +314,7 @@ namespace NightPatrol.Run
             // 이상현상이 무엇을 바꿨는지는 시스템이 찾는다: 켜지기 전 모습을 적어 두고 → 켜진 직후 달라진 물체를 찾는다
             PhotoSubjects.BeginFloor();
             SafeEvent.Raise(FloorStarted, CurrentFloor, this);
+            SafeEvent.Raise(AfterFloorStarted, CurrentFloor, this);
             PhotoSubjects.FindChanged();   // 점검 항목이 사물을 바꾸기 전에
             if (tasks == null) tasks = UnityEngine.Object.FindAnyObjectByType<FloorTasks>();
             if (tasks != null) tasks.Generate(CurrentFloor, Attempt);

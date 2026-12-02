@@ -327,6 +327,48 @@ namespace NightPatrol.Photo
             return bounds;
         }
 
+        /// <summary>
+        /// 그 이상현상에서 지금 찍히는 부품의 렌더러를 고른다 (개발용 F8 외곽선 PhotoDebugView.RefreshTargets와 같은 방식).
+        /// 부품 바운드와 같은 렌더러만 — 자동 부품의 Owner는 가림 제외용 루트라 자식 전체가 아니다. 렌더러가 없는 부품(빛)은 가운데 점(markers).
+        /// 첫 이상현상 외곽선(GuideOutline)과 찍혀 사라지는 모습(CaptureVanish)이 같이 쓴다
+        /// </summary>
+        public static void VisibleParts(Anomaly target, List<Renderer> renderers, List<Vector3> markers)
+        {
+            renderers.Clear();
+            markers.Clear();
+            if (target == null) return;
+            var byOwner = new Dictionary<Transform, Renderer[]>();
+            var added = new HashSet<Renderer>();
+            foreach (var subject in Active())
+            {
+                if (subject.Source != target) continue;
+                foreach (var shape in subject.Shapes)
+                {
+                    bool found = false;
+                    if (shape.Owner != null)
+                    {
+                        if (!byOwner.TryGetValue(shape.Owner, out var candidates))
+                            byOwner[shape.Owner] = candidates = shape.Owner.GetComponentsInChildren<Renderer>();
+                        var photoTarget = shape.Owner.GetComponent<PhotoTarget>();
+                        bool explicitTarget = photoTarget != null && photoTarget.isActiveAndEnabled && photoTarget.Anomaly == subject.Source
+                            && SameBounds(photoTarget.Shape().Bounds, shape.Bounds);
+                        foreach (var renderer in candidates)
+                        {
+                            if (renderer == null || !renderer.enabled || !renderer.gameObject.activeInHierarchy) continue;
+                            if (!explicitTarget && !SameBounds(renderer.bounds, shape.Bounds) &&
+                                !SameBounds(TrimRoomSized(renderer.bounds), shape.Bounds)) continue;   // 방을 채우는 꾸밈은 줄인 상자
+                            found = true;
+                            if (added.Add(renderer)) renderers.Add(renderer);
+                        }
+                    }
+                    if (!found) markers.Add(shape.Center);
+                }
+            }
+        }
+
+        private static bool SameBounds(Bounds a, Bounds b) =>
+            (a.center - b.center).sqrMagnitude < 0.00000001f && (a.size - b.size).sqrMagnitude < 0.00000001f;
+
         // from부터 root 바로 아래까지 (root는 빼고). stop에 든 것을 만나면 멈춘다
         private static void AddUpTo(HashSet<Transform> set, Transform from, Transform root, HashSet<Transform> stop)
         {

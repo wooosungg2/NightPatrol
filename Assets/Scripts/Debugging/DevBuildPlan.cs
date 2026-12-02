@@ -7,7 +7,7 @@ using System.Text.RegularExpressions;
 namespace NightPatrol.Debugging
 {
     /// <summary>
-    /// 메뉴 Night Patrol → 개발 빌드·발표용 빌드·빌드 정리의 계획 (순수 함수, EditMode 테스트용). 빌드 자체는 에디터 어셈블리의 DevBuildMenu.
+    /// 메뉴 Night Patrol → 개발 빌드·최종 빌드·시연 빌드·빌드 정리의 계획 (순수 함수, EditMode 테스트용). 빌드 자체는 에디터 어셈블리의 DevBuildMenu.
     /// Build Settings 파일은 바꾸지 않고 여기 씬 목록을 넘긴다
     /// </summary>
     public static class DevBuildPlan
@@ -19,11 +19,13 @@ namespace NightPatrol.Debugging
         public static readonly IReadOnlyList<string> DefaultScenes = new[] { "Assets/Scenes/Title.unity", "Assets/Scenes/Floor5.unity" };
 
         public const string DefaultRoot = "Builds";
-        /// <summary>발표용 빌드 폴더 이름 끝 (Builds/2026-10-12_0725_release)</summary>
+        /// <summary>최종 빌드(일반 빌드, 제출용) 폴더 이름 끝 (Builds/2026-10-12_0725_release)</summary>
         public const string ReleaseSuffix = "_release";
+        /// <summary>시연 빌드(최종 빌드 + 층별 고정 시나리오) 폴더 이름 끝 (Builds/2026-12-02_1405_demo)</summary>
+        public const string DemoSuffix = "_demo";
         /// <summary>빌드 정보 파일 (빌드 폴더, 실행 파일 옆). 게임 로그 머리글이 첫 줄을 읽는다</summary>
         public const string InfoFileName = "build.txt";
-        /// <summary>빌드 정리에서 종류(개발·발표용)마다 남기는 최근 빌드 수</summary>
+        /// <summary>빌드 정리에서 종류(개발·최종·시연)마다 남기는 최근 빌드 수</summary>
         public const int KeepBuilds = 3;
         private const string DevFolder = "Assets/_Dev/";
 
@@ -41,8 +43,8 @@ namespace NightPatrol.Debugging
             "ProjectSettings/Packages/com.unity.probuilder/Settings.json",
         };
 
-        // 빌드 메뉴가 만드는 이름: 폴더 2026-10-12_0705(_release)(_2), zip 제품이름_폴더이름.zip
-        private const string BuildStem = @"\d{4}-\d{2}-\d{2}_\d{4}(?:_release)?(?:_\d+)?";
+        // 빌드 메뉴가 만드는 이름: 폴더 2026-10-12_0705(_release|_demo)(_2), zip 제품이름_폴더이름.zip
+        private const string BuildStem = @"\d{4}-\d{2}-\d{2}_\d{4}(?:_release|_demo)?(?:_\d+)?";
 
         /// <summary>출력 폴더: Builds/2026-10-12_0725 (날짜_시각 + suffix, 같은 분에 두 번이면 _2, _3 …)</summary>
         public static string OutputFolder(DateTime now, string root = DefaultRoot, Func<string, bool> exists = null, string suffix = "")
@@ -84,11 +86,14 @@ namespace NightPatrol.Debugging
             return (errors, warnings);
         }
 
-        /// <summary>빌드 결과 한 줄 (콘솔·보고용). release면 "발표용 빌드"</summary>
+        /// <summary>빌드 종류 이름: 시연 빌드 > 최종 빌드(release) > 개발 빌드</summary>
+        public static string KindName(bool release, bool demo = false) => demo ? "시연 빌드" : release ? "최종 빌드" : "개발 빌드";
+
+        /// <summary>빌드 결과 한 줄 (콘솔·보고용). 종류는 KindName</summary>
         public static string Summary(bool succeeded, IReadOnlyList<string> scenes, string target, string exePath, ulong totalBytes, TimeSpan duration, int errorCount,
-            bool release = false)
+            bool release = false, bool demo = false)
         {
-            string kind = release ? "발표용 빌드" : "개발 빌드";
+            string kind = KindName(release, demo);
             string head = $"[Build] {kind} {(succeeded ? "성공" : "실패")}";
             string size = succeeded ? $" · {SizeLabel(totalBytes)}" : $" · 오류 {errorCount}개";
             return $"{head} · 씬 {scenes?.Count ?? 0}개 ({string.Join(", ", scenes ?? Array.Empty<string>())}) · 대상 {target} · {exePath}{size} · {duration.TotalSeconds.ToString("0", CultureInfo.InvariantCulture)}초";
@@ -177,9 +182,9 @@ namespace NightPatrol.Debugging
         /// 빌드 한 줄: "개발 빌드 2026-10-23 14:05 · woosung 08456f0 · 커밋 안 한 변경 3개".
         /// 커밋을 모르면 "커밋 모름", uncommitted가 음수면 "변경 여부 모름", 0이면 생략
         /// </summary>
-        public static string Stamp(bool release, DateTime builtAt, string branch, string commit, int uncommitted)
+        public static string Stamp(bool release, DateTime builtAt, string branch, string commit, int uncommitted, bool demo = false)
         {
-            string head = $"{(release ? "발표용 빌드" : "개발 빌드")} {builtAt.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)}";
+            string head = $"{KindName(release, demo)} {builtAt.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)}";
             if (string.IsNullOrEmpty(commit)) return $"{head} · 커밋 모름";
             string source = string.IsNullOrEmpty(branch) ? commit : $"{branch} {commit}";
             string changes = uncommitted < 0 ? " · 변경 여부 모름" : uncommitted == 0 ? "" : $" · 커밋 안 한 변경 {uncommitted}개";
@@ -222,7 +227,7 @@ namespace NightPatrol.Debugging
         }
 
         /// <summary>
-        /// 빌드 정리에서 지울 이름 (Builds 안의 폴더·zip 이름). 빌드 메뉴가 만든 이름만 보고, 개발·발표용 빌드를 종류마다 최근 keep개 남긴다.
+        /// 빌드 정리에서 지울 이름 (Builds 안의 폴더·zip 이름). 빌드 메뉴가 만든 이름만 보고, 개발·최종·시연 빌드를 종류마다 최근 keep개 남긴다.
         /// 같은 빌드의 폴더와 zip은 함께 남기거나 지운다. 이름순 = 시간순. 직접 만든 다른 이름은 건드리지 않는다
         /// </summary>
         public static List<string> OldBuilds(IEnumerable<string> names, int keep)
@@ -236,7 +241,7 @@ namespace NightPatrol.Debugging
                 if (zip.Success) builds.Add((name, zip.Groups[1].Value));
             }
             var kept = new HashSet<string>(builds.Select(b => b.stem).Distinct()
-                .GroupBy(stem => stem.Contains(ReleaseSuffix))
+                .GroupBy(stem => stem.Contains(DemoSuffix) ? 2 : stem.Contains(ReleaseSuffix) ? 1 : 0)
                 .SelectMany(kind => kind.OrderByDescending(stem => stem, StringComparer.Ordinal).Take(Math.Max(0, keep))));
             return builds.Where(b => !kept.Contains(b.stem)).Select(b => b.name).OrderBy(name => name, StringComparer.Ordinal).ToList();
         }

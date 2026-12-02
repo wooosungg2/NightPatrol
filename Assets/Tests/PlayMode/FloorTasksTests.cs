@@ -814,5 +814,71 @@ namespace NightPatrol.Tests
             StringAssert.Contains("R21.Door.01", warning);
             StringAssert.Contains("R21.Door.02", warning);
         }
+
+        // 12/02 시연 빌드: 층마다 정해 둔 점검 사항 (FloorTasks.Plan)
+        private sealed class FixedPlan : ITaskPlan
+        {
+            public readonly Dictionary<int, PlannedTask[]> Floors = new Dictionary<int, PlannedTask[]>();
+
+            public bool TryGetTasks(int floor, int attempt, List<PlannedTask> result)
+            {
+                if (!Floors.TryGetValue(floor, out var planned)) return false;
+                result.AddRange(planned);
+                return true;
+            }
+        }
+
+        [Test]
+        public void Plan_StartsTheGivenRowsAndTargets_ListedInTableOrder()
+        {
+            var doors = Enumerable.Range(1, 3).Select(i => Make($"R0{i}.Door.01")).ToList();
+            var lamp = Make("Corridor.Lamp.01");
+            SetEntries(Entry("전등 끄기", "Corridor.Lamp.*"), Entry("교수실 구역 잠금 확인", "R01~R03.Door.*"));
+            var plan = new FixedPlan();
+            plan.Floors[5] = new[] { new PlannedTask(2, "R03.Door.*"), new PlannedTask(1) };
+            tasks.Plan = plan;
+
+            tasks.Generate(5, 1);
+
+            CollectionAssert.AreEqual(new[] { "Corridor.Lamp.01", "R03.Door.01" }, tasks.CurrentTasks.Select(t => t.Target.Id).ToArray(),
+                "일지 순서는 표 순서, 대상은 정해 둔 것");
+            Assert.IsTrue(doors[0].normal && doors[1].normal, "같은 줄의 다른 대상은 그대로");
+            Assert.IsFalse(lamp.normal);
+            Assert.IsEmpty(warnings);
+        }
+
+        [Test]
+        public void Plan_BadRowOrUnavailableTarget_WarnsAndSkipsThatLine()
+        {
+            var door = Make("R01.Door.01");
+            door.normal = false;   // 이미 비정상이라 대상이 될 수 없음
+            Make("Corridor.Lamp.01");
+            SetEntries(Entry("전등 끄기", "Corridor.Lamp.*"), Entry("문 잠그기", "R01.Door.*"));
+            var plan = new FixedPlan();
+            plan.Floors[5] = new[] { new PlannedTask(9), new PlannedTask(2, "R01.Door.*"), new PlannedTask(1) };
+            tasks.Plan = plan;
+
+            tasks.Generate(5, 1);
+
+            CollectionAssert.AreEqual(new[] { "Corridor.Lamp.01" }, tasks.CurrentTasks.Select(t => t.Target.Id).ToArray());
+            Assert.AreEqual(1, WarningsWith("줄 번호가 표에 없음: 9"));
+            Assert.AreEqual(1, WarningsWith("정해 둔 점검 사항을 만들지 못함: 2번 줄"));
+        }
+
+        [Test]
+        public void Plan_WithoutThisFloor_PicksFromTheTable_AndAnEmptyListMeansNone()
+        {
+            MakeSixWithEntries();
+            var plan = new FixedPlan();
+            plan.Floors[4] = new PlannedTask[0];
+            tasks.Plan = plan;
+
+            tasks.Generate(5, 1);
+            Assert.That(tasks.CurrentTasks.Count, Is.InRange(2, 3), "계획에 없는 층은 평소처럼 무작위");
+
+            foreach (var task in tasks.CurrentTasks) task.Target.ResetToDefault();
+            tasks.Generate(4, 1);
+            Assert.IsEmpty(tasks.CurrentTasks, "빈 계획 = 점검 사항 없음");
+        }
     }
 }

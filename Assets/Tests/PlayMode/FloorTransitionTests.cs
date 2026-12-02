@@ -71,6 +71,7 @@ namespace NightPatrol.Tests
             SetField(transition, "fadeSeconds", 0f);
             SetField(transition, "holdSeconds", 0f);
             SetField(transition, "wakeSeconds", 0f);
+            SetField(transition, "rideSeconds", 0f);   // 문이 있으면 검은 화면 대신 운행 (12/02)
             SetField(transition, "fadeInOnStart", false);
 
             events.Clear();
@@ -413,7 +414,7 @@ namespace NightPatrol.Tests
             transition.Descend();
             yield return WaitUntilIdleFor(3f);
             Assert.AreEqual(4, run.CurrentFloor);
-            Assert.IsTrue(closedOnArrive, "도착(어두운 동안)에는 문이 닫혀 있어야 함");
+            Assert.IsTrue(closedOnArrive, "도착(띵)할 때는 문이 닫혀 있어야 함");
             Assert.IsTrue(doors.IsOpen);
         }
 
@@ -541,6 +542,174 @@ namespace NightPatrol.Tests
             yield return null;
             Assert.AreEqual(4, run.CurrentFloor);
             Assert.IsFalse(journal.IsRaised);
+        }
+
+        // 12/02 사용자 "검정화면 없이 문 열리면 갈 수 있게, 엘베에 덜덜거리는 효과": 문이 닫힌 칸 안에서 덜컹거리며 운행
+        private IEnumerator RunDescend(float maxSeconds, System.Action<float, float> each)
+        {
+            transition.Descend();
+            float start = Time.realtimeSinceStartup;
+            while (transition.IsBusy && Time.realtimeSinceStartup - start < maxSeconds)
+            {
+                each(fader.Alpha, transition.RideShake);
+                yield return null;
+            }
+            Assert.IsFalse(transition.IsBusy, "연출이 끝나지 않음");
+        }
+
+        [UnityTest]
+        public IEnumerator Descend_WithClosedDoors_RidesWithoutDarkening_AndShakes()
+        {
+            yield return null;
+            MakeDoors(0.05f);
+            SetField(transition, "rideSeconds", 0.4f);
+            float darkest = 0f, strongest = 0f;
+            yield return RunDescend(3f, (alpha, shake) => { darkest = Mathf.Max(darkest, alpha); strongest = Mathf.Max(strongest, shake); });
+
+            Assert.AreEqual(4, run.CurrentFloor);
+            Assert.AreEqual(0f, darkest, "검은 화면 없음");
+            Assert.Greater(strongest, 0.3f, "운행 중 덜컹임");
+            Assert.AreEqual(0f, transition.RideShake, "도착하면 멈춤");
+            CollectionAssert.AreEqual(new[] { "Descend", "Arrived 4" }, events);
+            Assert.IsFalse(movement.IsBlocked);
+        }
+
+        // 12/02 사용자 "엘리베이터 내려갈 때 화면 고정도 풀어": 운행 중 시점만 풀리고 이동은 잠김
+        [UnityTest]
+        public IEnumerator Ride_LetsThePlayerLookAround_ButNotMove()
+        {
+            yield return null;
+            MakeDoors(0.05f);
+            SetField(transition, "rideSeconds", 0.4f);
+            bool lookedDuringRide = false, movedDuringRide = false, rode = false;
+            yield return RunDescend(3f, (alpha, shake) =>
+            {
+                if (shake <= 0f) return;
+                rode = true;
+                if (!look.IsBlocked) lookedDuringRide = true;
+                if (!movement.IsBlocked) movedDuringRide = true;
+            });
+            Assert.IsTrue(rode);
+            Assert.IsTrue(lookedDuringRide, "운행 중 둘러볼 수 있음");
+            Assert.IsFalse(movedDuringRide, "운행 중 움직일 수는 없음");
+            Assert.IsFalse(look.IsBlocked);
+            Assert.IsFalse(movement.IsBlocked);
+        }
+
+        [UnityTest]
+        public IEnumerator Descend_Failing_StillGoesDark_ToMoveToTheDesk()
+        {
+            yield return null;
+            MakeDoors(0.05f);
+            New("Lamp").AddComponent<FakePatrolObject>().normal = false;   // 판정 실패
+            SetField(transition, "fadeSeconds", 0.3f);   // 어두워지는 동안을 프레임으로 볼 수 있게
+            float darkest = 0f;
+            yield return RunDescend(3f, (alpha, shake) => darkest = Mathf.Max(darkest, alpha));
+            Assert.AreEqual(2, run.Attempt);
+            Assert.Greater(darkest, 0.3f, "경비석으로 옮기는 동안은 어둡게");
+        }
+
+        [UnityTest]
+        public IEnumerator Descend_DoorsThatDoNotClose_FallBackToTheDarkScreen()
+        {
+            yield return null;
+            var doors = MakeDoors(0.05f);
+            SetField(transition, "fadeSeconds", 0.3f);
+            float darkest = 0f;
+            yield return RunDescend(3f, (alpha, shake) =>
+            {
+                darkest = Mathf.Max(darkest, alpha);
+                if (run.CurrentFloor == 5) doors.Open();   // 닫히지 못하게 계속 엶 → 밖이 보이므로 어둡게
+            });
+            Assert.AreEqual(4, run.CurrentFloor);
+            Assert.Greater(darkest, 0.3f);
+        }
+
+        [UnityTest]
+        public IEnumerator FadeBetweenFloors_On_KeepsTheOldDarkScreen()
+        {
+            yield return null;
+            MakeDoors(0.05f);
+            SetField(transition, "fadeBetweenFloors", true);
+            SetField(transition, "fadeSeconds", 0.3f);
+            float darkest = 0f, strongest = 0f;
+            yield return RunDescend(3f, (alpha, shake) => { darkest = Mathf.Max(darkest, alpha); strongest = Mathf.Max(strongest, shake); });
+            Assert.AreEqual(4, run.CurrentFloor);
+            Assert.Greater(darkest, 0.3f);
+            Assert.AreEqual(0f, strongest);
+        }
+
+        // 12/02 시연 빌드 비상 키 (DemoScenario): 판정 없이 다음 층 / 지금 층 처음부터, 둘 다 시작 자리(엘리베이터 앞)로
+        private Transform MakeStartPoint(Vector3 position)
+        {
+            var start = New("StartPoint").transform;
+            start.position = position;
+            SetField(run, "startPoint", start);
+            return start;
+        }
+
+        [UnityTest]
+        public IEnumerator Skip_Next_GoesDownWithoutJudging_AndMovesToTheStart()
+        {
+            yield return null;
+            MakeStartPoint(new Vector3(10f, 0f, 3f));
+            var lamp = New("Lamp").AddComponent<FakePatrolObject>();
+            lamp.normal = false;                         // 판정했다면 실패할 상태
+
+            transition.Skip(true);
+            Assert.IsTrue(transition.IsBusy);
+            Assert.IsTrue(movement.IsBlocked, "연출 동안 잠금");
+            yield return WaitUntilIdle();
+
+            Assert.AreEqual(4, run.CurrentFloor, "판정 없이 아래층");
+            Assert.AreEqual(1, run.Attempt, "실패가 아님");
+            Assert.That(Vector3.Distance(movement.transform.position, new Vector3(10f, 0f, 3f)), Is.LessThan(0.01f), "엘리베이터 앞으로");
+            Assert.IsFalse(movement.IsBlocked);
+            Assert.AreEqual(0f, fader.Alpha);
+            CollectionAssert.AreEqual(new[] { "Descend", "Arrived 4" }, events);
+        }
+
+        [UnityTest]
+        public IEnumerator Skip_Restart_StaysOnTheFloor_ResetsIt_AndMovesToTheStart()
+        {
+            yield return null;
+            MakeStartPoint(new Vector3(-4f, 0f, 1f));
+            run.JumpBy(1);                               // 4층
+            var lamp = New("Lamp").AddComponent<FakePatrolObject>();
+            lamp.normal = false;
+
+            transition.Skip(false);
+            yield return WaitUntilIdle();
+
+            Assert.AreEqual(4, run.CurrentFloor);
+            Assert.AreEqual(FloorStartReason.Restart, run.LastStart);
+            Assert.IsTrue(lamp.normal, "층 처음 상태로");
+            Assert.That(Vector3.Distance(movement.transform.position, new Vector3(-4f, 0f, 1f)), Is.LessThan(0.01f));
+            CollectionAssert.IsEmpty(events, "다시 시작은 엘리베이터 소리·도착(\"N층\") 없음");
+        }
+
+        [UnityTest]
+        public IEnumerator Skip_FromTheSecondLastFloor_ArrivesAtTheLastFloor()
+        {
+            yield return null;
+            run.JumpBy(3);                               // 2층
+            transition.Skip(true);
+            yield return WaitUntilIdle();
+            Assert.IsTrue(run.IsCleared, "1층 도착 = 클리어 (엔딩이 이어짐)");
+            Assert.AreEqual(1, run.CurrentFloor);
+
+            transition.Skip(true);                       // 클리어 뒤에는 무시
+            Assert.IsFalse(transition.IsBusy);
+        }
+
+        [UnityTest]
+        public IEnumerator Skip_WhileBusy_IsIgnored()
+        {
+            yield return null;
+            transition.Descend();
+            transition.Skip(true);
+            yield return WaitUntilIdle();
+            Assert.AreEqual(4, run.CurrentFloor, "한 층만");
         }
     }
 }

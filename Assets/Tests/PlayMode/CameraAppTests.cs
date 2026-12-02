@@ -79,6 +79,15 @@ namespace NightPatrol.Tests
             foreach (var go in created)
                 if (go != null) Object.DestroyImmediate(go);
             created.Clear();
+            // 찍혀서 꺼지는 모습의 복사본이 다음 시험에 남지 않게
+            CaptureVanish.StopAll();
+            if (CaptureVanish.Host != null) Object.DestroyImmediate(CaptureVanish.Host.gameObject);
+        }
+
+        private static IEnumerator WaitGameSeconds(float seconds)
+        {
+            float end = Time.time + seconds;
+            while (Time.time < end) yield return null;
         }
 
         private GameObject New(string name)
@@ -395,6 +404,58 @@ namespace NightPatrol.Tests
             Assert.IsTrue(takenAfter, "Captured 다음 Taken");
             CollectionAssert.AreEqual(new Anomaly[] { anomaly }, app.LastCapture.Captured);
             Assert.IsTrue(run.Judge().Passed, "찍고 사라진 것은 찍은 것");
+        }
+
+        // 12/02 찍혀서 꺼지는 모습: 끄기 직전 부품의 그림만 복사해 한 점으로 빨려 들어가게 하고 시간이 지나면 지운다.
+        // 원본은 바로 꺼지고(판정 그대로), 복사본은 충돌·이상현상이 없다. 빛 알갱이(PhotoFlash)가 맞출 가운데·크기·시간도 남긴다
+        [UnityTest]
+        public IEnumerator Take_LeavesAShrinkingCopy_ThatHasNoColliderAndGoesAway()
+        {
+            yield return MakePhone();
+            var anomaly = AnomalyInFront();
+            var cube = anomaly.GetComponentInChildren<MeshRenderer>();
+            Assert.IsTrue(app.VanishEffect, "기본은 켬");
+
+            Assert.IsNotNull(app.Take());
+
+            Assert.IsFalse(anomaly.IsActive, "원본은 바로 꺼짐");
+            Assert.IsTrue(run.Photos.IsCaptured(anomaly), "기록 그대로");
+            Assert.AreEqual(1, CaptureVanish.Running);
+            Assert.AreEqual(1, CaptureVanish.Host.childCount);
+            var copy = CaptureVanish.Host.GetChild(0);
+            Assert.AreSame(cube.GetComponent<MeshFilter>().sharedMesh, copy.GetComponent<MeshFilter>().sharedMesh, "같은 모양");
+            CollectionAssert.AreEqual(cube.sharedMaterials, copy.GetComponent<MeshRenderer>().sharedMaterials, "같은 재질");
+            Assert.IsNull(copy.GetComponent<Collider>(), "충돌 없음 — 다음 셔터의 가림·문 등에 안 걸림");
+            Assert.IsNull(copy.GetComponentInParent<Anomaly>(), "이상현상 아래가 아님");
+            Assert.That(Vector3.Distance(copy.position, cube.transform.position), Is.LessThan(0.05f), "처음엔 그 자리 (카메라 쪽으로 아주 조금)");
+            Assert.IsTrue(CaptureVanish.TryGetSpot(anomaly, out var spot));
+            Assert.That(Vector3.Distance(cube.bounds.center, spot.Center), Is.LessThan(0.001f), "빛 알갱이도 같은 가운데");
+            Assert.AreEqual(1, spot.Parts);
+            Assert.That(spot.Radius, Is.InRange(CaptureVanish.MinRadius, CaptureVanish.MaxRadius));
+
+            float before = copy.localScale.x;
+            yield return WaitGameSeconds(CaptureVanish.DefaultSeconds * 0.5f);
+            Assert.IsTrue(copy != null, "아직 사라지는 중");
+            Assert.Less(copy.localScale.x, before * 0.9f, "줄어듦");
+
+            yield return WaitGameSeconds(CaptureVanish.DefaultSeconds * 0.5f + 0.2f);
+            Assert.AreEqual(0, CaptureVanish.Running);
+            Assert.IsTrue(copy == null, "끝나면 지워짐");
+            Assert.IsFalse(CaptureVanish.TryGetSpot(anomaly, out _), "자리 기록도 끝남");
+        }
+
+        [UnityTest]
+        public IEnumerator VanishEffectOff_StillTurnsItOff_WithoutACopy()
+        {
+            yield return MakePhone();
+            var anomaly = AnomalyInFront();
+            app.VanishEffect = false;
+
+            Assert.IsNotNull(app.Take());
+
+            Assert.IsFalse(anomaly.IsActive, "끄기는 그대로");
+            Assert.AreEqual(0, CaptureVanish.Running, "복사본 없음");
+            Assert.IsFalse(CaptureVanish.TryGetSpot(anomaly, out _));
         }
 
         [UnityTest]

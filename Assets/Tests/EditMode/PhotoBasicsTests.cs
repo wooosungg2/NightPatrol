@@ -268,5 +268,32 @@ namespace NightPatrol.Tests
             Assert.IsTrue(GalleryApp.IconShape(new Vector2(0.3f, 0.2f)), "해");
             Assert.IsFalse(GalleryApp.IconShape(new Vector2(-0.4f, 0.4f)), "하늘은 비움");
         }
+
+        // 12/02 찍혀서 꺼지는 모습(CaptureVanish): 처음에 살짝 부풀었다가 끝으로 갈수록 빨리 줄어 0.
+        // 작은 것은 가운데로 모이며 돌고, 방 크기(강의실 꾸밈)는 제자리에서 줄어든다
+        [Test]
+        public void CaptureVanish_SwellsALittle_ThenShrinksFasterToNothing()
+        {
+            Assert.AreEqual(1f, CaptureVanish.Scale(0f), 1e-5f);
+            Assert.AreEqual(0f, CaptureVanish.Scale(1f), 1e-5f);
+            float peak = 0f, previous = float.MaxValue;
+            for (int i = 0; i <= 100; i++)
+            {
+                float scale = CaptureVanish.Scale(i / 100f);
+                peak = Mathf.Max(peak, scale);
+                if (i < 25) continue;
+                Assert.LessOrEqual(scale, previous + 1e-5f, $"{i / 100f}: 부푼 뒤로는 계속 줄어듦");
+                previous = scale;
+            }
+            Assert.That(peak, Is.InRange(1.03f, 1.1f), "살짝만 부풂");
+            Assert.Greater(CaptureVanish.Scale(0.5f) - CaptureVanish.Scale(0.6f), CaptureVanish.Scale(0.3f) - CaptureVanish.Scale(0.4f),
+                "뒤로 갈수록 빨리 줄어듦 (빨려 들어감)");
+
+            Assert.AreEqual(1f, CaptureVanish.Pull(0.4f), "작은 물체: 가운데로 모임");
+            Assert.AreEqual(1f, CaptureVanish.Pull(CaptureVanish.CompactRadius));
+            Assert.AreEqual(0f, CaptureVanish.Pull(6f), "방 크기: 제자리에서 줄어듦");
+            Assert.That(CaptureVanish.Pull(1.8f), Is.InRange(0.01f, 0.99f), "그 사이는 섞음");
+            Assert.AreEqual(0, CaptureVanish.Play(new Anomaly[] { null }, Vector3.zero), "Play 중이 아니면 아무것도 안 만듦");
+        }
     }
 }

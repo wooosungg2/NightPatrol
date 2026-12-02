@@ -27,6 +27,16 @@ namespace NightPatrol.Player
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics() => HeadBobEnabled = true;
 
+        /// <summary>
+        /// 덜컹임 세기 (0 = 없음, 1 = 보통). 엘리베이터 운행 동안 FloorTransition이 넣는다. 설정의 화면 흔들림을 끄면 안 흔듦
+        /// </summary>
+        public float Shake { get; set; }
+        /// <summary>덜컹임 1일 때 카메라가 움직이는 폭 (m)</summary>
+        public const float ShakeAmplitude = 0.012f;
+        /// <summary>덜컹임 떨림 빠르기 (초당)</summary>
+        public const float ShakeFrequency = 14f;
+        private float shakeTime;
+
         /// <summary>지금 카메라에 더한 흔들림 (카메라 부모 기준, m)</summary>
         public Vector3 Offset { get; private set; }
         /// <summary>지금 시야각에 더한 값 (도)</summary>
@@ -93,6 +103,8 @@ namespace NightPatrol.Player
             }
 
             var offset = BobOffset(phase, settings.BobHeight * amplitude, settings.BobSway * amplitude);
+            shakeTime += dt;
+            if (Shake > 0f && settings.HeadBob && HeadBobEnabled) offset += ShakeOffset(shakeTime, Shake);
             float target = running && moving && allowFovKick ? settings.RunFovBoost : 0f;
             fovKick = Mathf.SmoothDamp(fovKick, target, ref fovVelocity, 0.2f, Mathf.Infinity, dt);
             if (Mathf.Abs(fovKick) < 0.001f && target == 0f) fovKick = 0f;
@@ -107,6 +119,15 @@ namespace NightPatrol.Player
         {
             float c = Mathf.Cos(phase);
             return new Vector3(Mathf.Sin(phase) * sway, -c * c * height, 0f);
+        }
+
+        /// <summary>덜컹임 (t초, 세기 strength): 좌우·위아래로 잘게 떨림. 위아래가 조금 더 크다. strength 0이면 0</summary>
+        public static Vector3 ShakeOffset(float t, float strength)
+        {
+            if (strength <= 0f) return Vector3.zero;
+            float x = (Mathf.PerlinNoise(t * ShakeFrequency, 0.37f) - 0.5f) * 2f;
+            float y = (Mathf.PerlinNoise(0.71f, t * ShakeFrequency) - 0.5f) * 2f;
+            return new Vector3(x * ShakeAmplitude, y * ShakeAmplitude * 1.5f, 0f) * strength;
         }
 
         /// <summary>
