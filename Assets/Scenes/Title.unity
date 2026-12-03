@@ -203,7 +203,7 @@ Canvas:
   m_SortingBucketNormalizedSize: 0
   m_VertexColorAlwaysGammaSpace: 0
   m_UseReflectionProbes: 0
-  m_AdditionalShaderChannelsFlag: 0
+  m_AdditionalShaderChannelsFlag: 25
   m_UpdateRectTransformForStandalone: 0
   m_SortingLayerID: 0
   m_SortingOrder: 0
@@ -493,6 +493,67 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: NightPatrol::NightPatrol.Run.ScreenFader
   group: {fileID: 0}
+--- !u!1 &1092023702
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1092023704}
+  - component: {fileID: 1092023703}
+  m_Layer: 0
+  m_Name: TitleBackdrop
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1092023703
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1092023702}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1766a6273a519d44ca95ca1ded9e501f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: NightPatrol::NightPatrol.Title.TitleBackdrop
+  facade: {fileID: 2100000, guid: 73910de27085a2041bd7c9e6ecaae05d, type: 2}
+  concrete: {fileID: 2100000, guid: b9904a5c537644d4db646f66714d77c8, type: 2}
+  granite: {fileID: 2100000, guid: 078408ce2e00fd6479cc7e17bb39e877, type: 2}
+  pavers: {fileID: 2100000, guid: 21cb2df8d3307144b9e27683d6add27d, type: 2}
+  rainSound: {fileID: 8300000, guid: a03b6766c6634709af1808db6715e909, type: 3}
+  rainVolume: 0.55
+  cameraPosition: {x: 40, y: 23, z: -58}
+  lookAt: {x: 34, y: 10, z: 4}
+  fieldOfView: 45
+  drift: 1
+  litFloor: 5
+  litWindowX: 49.5
+  windowLight: {r: 1, g: 0.82, b: 0.55, a: 1}
+  sky: {r: 0.015, g: 0.02, b: 0.035, a: 1}
+  fog: {r: 0.035, g: 0.045, b: 0.065, a: 1}
+  fogDensity: 0.009
+  ambient: {r: 0.12, g: 0.13, b: 0.17, a: 1}
+--- !u!4 &1092023704
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1092023702}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1167686722
 GameObject:
   m_ObjectHideFlags: 0
@@ -540,7 +601,7 @@ MonoBehaviour:
   m_fontMaterials: []
   m_fontColor32:
     serializedVersion: 2
-    rgba: 4294967295
+    rgba: 4283587423
   m_fontColor: {r: 0.37254903, g: 0.35686275, b: 0.32156864, a: 1}
   m_enableVertexGradient: 0
   m_colorMode: 3
@@ -553,7 +614,7 @@ MonoBehaviour:
   m_spriteAsset: {fileID: 0}
   m_tintAllSprites: 0
   m_StyleSheet: {fileID: 0}
-  m_TextStyleHashCode: 0
+  m_TextStyleHashCode: -1183493901
   m_overrideHtmlColors: 0
   m_faceColor:
     serializedVersion: 2
@@ -808,7 +869,7 @@ MonoBehaviour:
   m_fontMaterials: []
   m_fontColor32:
     serializedVersion: 2
-    rgba: 4294967295
+    rgba: 4292076006
   m_fontColor: {r: 0.9019608, g: 0.88235295, b: 0.827451, a: 1}
   m_enableVertexGradient: 0
   m_colorMode: 3
@@ -821,7 +882,7 @@ MonoBehaviour:
   m_spriteAsset: {fileID: 0}
   m_tintAllSprites: 0
   m_StyleSheet: {fileID: 0}
-  m_TextStyleHashCode: 0
+  m_TextStyleHashCode: -1183493901
   m_overrideHtmlColors: 0
   m_faceColor:
     serializedVersion: 2
@@ -946,7 +1007,7 @@ MonoBehaviour:
   m_fontMaterials: []
   m_fontColor32:
     serializedVersion: 2
-    rgba: 4294967295
+    rgba: 4289378493
   m_fontColor: {r: 0.7411765, g: 0.72156864, b: 0.6666667, a: 1}
   m_enableVertexGradient: 0
   m_colorMode: 3
@@ -959,7 +1020,7 @@ MonoBehaviour:
   m_spriteAsset: {fileID: 0}
   m_tintAllSprites: 0
   m_StyleSheet: {fileID: 0}
-  m_TextStyleHashCode: 0
+  m_TextStyleHashCode: -1183493901
   m_overrideHtmlColors: 0
   m_faceColor:
     serializedVersion: 2
@@ -1024,3 +1085,4 @@ SceneRoots:
   - {fileID: 442174275}
   - {fileID: 182743939}
   - {fileID: 435666854}
+  - {fileID: 1092023704}
