@@ -166,7 +166,8 @@ namespace NightPatrol.Look
 				}
 				else at = CenterOf(a);
 				Implode(at, radius, life);
-				if (captureClip != null) AudioSource.PlayClipAtPoint(captureClip, at, captureVolume);
+				// 빨려 들어가는 소리: 다 모이는 순간에 끝나게 늦춰 틈 (소리가 더 길면 바로). 찍은 사람 귀 가까이 (멀리 찍어도 작아지지 않게, 방향은 그쪽)
+				if (captureClip != null) StartCoroutine(PlayCaptureSound(at, Mathf.Max(0f, life - captureClip.length)));
 			}
 		}
 
@@ -257,6 +258,15 @@ namespace NightPatrol.Look
 			spark.range = Mathf.Max(captureRadius, radius) * 3f;
 			spark.intensity = 0f;
 			StartCoroutine(Spark(spark, life));
+		}
+
+		IEnumerator PlayCaptureSound(Vector3 at, float delay)
+		{
+			if (delay > 0f) yield return new WaitForSeconds(delay);
+			if (captureClip == null) yield break;
+			var cam = Camera.main;
+			Vector3 from = cam != null ? cam.transform.position + Vector3.ClampMagnitude(at - cam.transform.position, 1.5f) : at;
+			AudioSource.PlayClipAtPoint(captureClip, from, captureVolume);
 		}
 
 		const float SparkPeak = 5f, SparkFade = 0.18f;

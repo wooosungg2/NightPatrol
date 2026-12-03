@@ -1,7 +1,9 @@
 using System;
 using System.Collections;
+using NightPatrol.Audio;
 using NightPatrol.Interaction;
 using NightPatrol.Journal;
+using NightPatrol.Phone;
 using NightPatrol.Player;
 using TMPro;
 using UnityEngine;
@@ -12,7 +14,9 @@ namespace NightPatrol.Run
     /// 층 이동 연출. 엘리베이터 E → 조작 잠금·판정 고정 → 문 닫힘 → 덜컹거리며 운행 (닫힌 칸 안이라 밖이 안 보이는 동안 판정 적용·층 바꾸기) →
     /// 도착(띵) → 문 열림 → 잠금 해제 (12/02 사용자: 검은 화면·"N층" 대신). 실패, 문이 없거나 안 닫힘, 판정 오류, Fade Between Floors를 켜면
     /// 예전처럼 화면 어두워짐 → (어두운 동안) 적용 → "N층" → 밝아짐. 실패하면 어두운 동안 시작 자리로 옮겨진 뒤 졸다 깨는 연출(기획서 3.3).
-    /// 1층 도착(클리어) 뒤 엘리베이터를 한 번 더 타면 퇴근: 어두워짐 → "근무 종료" → 처음으로 (엔딩이 정해지기 전 임시 끝).
+    /// 1층 도착(클리어) 뒤 퇴근(1층 자동 보행 끝 EndingWalk, 또는 엘리베이터를 한 번 더 탐): 휴대폰을 두 번 본다 —
+    /// "05:42 · 1층" → 넣었다가 → "00:00 · 5층" → 엘리베이터 도착 소리(층 이동 때와 같은 "도착" 소리) → 어두워짐 → 처음으로 (12/03 엔딩).
+    /// 휴대폰이 없거나 Phone Ending을 끄면 예전처럼 어두워짐 → "근무 종료" → 처음으로.
     /// 잠그는 것: 이동·시점·E·일지(들고 있었으면 내림). Player 프리팹의 HUD에 붙는다.
     /// 판정·층 진행 규칙은 PatrolRun 그대로 — 여기는 그 바깥을 감싸기만 한다.
     /// </summary>
@@ -52,6 +56,25 @@ namespace NightPatrol.Run
         [SerializeField, Range(0f, 2f)] private float rideShake = 1f;
         [Tooltip("켜면 예전처럼 층마다 검은 화면 + \"N층\"")]
         [SerializeField] private bool fadeBetweenFloors = false;
+        [Header("1층 엔딩 휴대폰 (12/03)")]
+        [Tooltip("퇴근 때 검은 화면 전에 휴대폰을 두 번 본다 (첫 시각·층 → 넣었다가 → 둘째 시각·층 → 도착 소리). 끄면 예전처럼 \"근무 종료\"")]
+        [SerializeField] private bool phoneEnding = true;
+        [Tooltip("처음 볼 때 시각 (분, 자정부터). 05:42 = 342")]
+        [SerializeField, Min(0)] private int firstClockMinutes = 5 * 60 + 42;
+        [SerializeField, Min(1)] private int firstFloor = 1;
+        [Tooltip("다시 볼 때 시각 (분). 00:00 = 0")]
+        [SerializeField, Min(0)] private int secondClockMinutes = 0;
+        [SerializeField, Min(1)] private int secondFloor = 5;
+        [Tooltip("멈춰 서서 휴대폰을 꺼내기까지(초)")]
+        [SerializeField, Min(0f)] private float phonePauseSeconds = 0.8f;
+        [Tooltip("휴대폰을 들고 보는 시간(초, 한 번마다)")]
+        [SerializeField, Min(0f)] private float phoneLookSeconds = 2.6f;
+        [Tooltip("두 번 사이 휴대폰을 넣어 둔 시간(초)")]
+        [SerializeField, Min(0f)] private float phoneAwaySeconds = 1.6f;
+        [Tooltip("도착 소리 뒤 어두워지기까지(초)")]
+        [SerializeField, Min(0f)] private float chimeSeconds = 0.9f;
+        [Tooltip("다 어두워진 뒤 처음으로 가기까지(초)")]
+        [SerializeField, Min(0f)] private float blackSeconds = 1.6f;
         private PlayerLook look;
         private PlayerControl control;
         private PlayerInteractor interactor;
@@ -77,6 +100,14 @@ namespace NightPatrol.Run
         public event Action<int> Arrived;
         /// <summary>졸다 깨는 연출 시작 (예: 숨 들이쉬는 소리)</summary>
         public event Action WakeStarted;
+
+        /// <summary>엘리베이터 도착 소리 묶음 이름 (이 오브젝트의 SoundEmitter, 도착 순간에 울림). 엔딩 마지막에도 같은 소리</summary>
+        public const string ArrivalCue = "도착";
+        /// <summary>엘리베이터 하행 소리 묶음 이름 (하행 시작 순간에 울림, 도착하면 줄여 끔)</summary>
+        public const string DescendCue = "하행";
+
+        /// <summary>엔딩 휴대폰 연출 중인지 (테스트·진단용)</summary>
+        public bool IsPhoneEnding { get; private set; }
 
         // 꺼진 문(Awake 전)은 닫힘 위치를 모르므로 건드리지 않는다
         private bool HasDoors => doors != null && doors.isActiveAndEnabled;
@@ -199,10 +230,55 @@ namespace NightPatrol.Run
         {
             Begin();
             yield return WaitDoors(false);
-            if (fader != null) yield return fader.FadeTo(1f, fadeSeconds);
-            SetCaption(endCaption);
-            yield return new WaitForSeconds(endSeconds);
+            var phone = phoneEnding && player != null ? player.GetComponentInChildren<PhoneHolder>(true) : null;
+            if (phone != null && phone.isActiveAndEnabled)
+            {
+                yield return PhoneEndingRoutine(phone);
+                if (fader != null) yield return fader.FadeTo(1f, fadeSeconds);
+                yield return new WaitForSeconds(blackSeconds);
+            }
+            else
+            {
+                if (fader != null) yield return fader.FadeTo(1f, fadeSeconds);
+                SetCaption(endCaption);
+                yield return new WaitForSeconds(endSeconds);
+            }
             GameRestart.Restart();
+        }
+
+        // 정문 밖에서 휴대폰을 두 번 본다: 첫 시각·층 → 넣음 → 둘째 시각·층 → 엘리베이터 도착 소리. 조작은 잠긴 채 (연출용 꺼내기)
+        private IEnumerator PhoneEndingRoutine(PhoneHolder phone)
+        {
+            IsPhoneEnding = true;
+            var screen = phone.GetComponentInChildren<PhoneScreen>(true);
+            if (phone.IsInHand) phone.Stow();
+            yield return new WaitForSeconds(phonePauseSeconds);
+            ShowPhoneFace(screen, firstClockMinutes, firstFloor);
+            phone.TakeOutForCutscene();
+            yield return new WaitForSeconds(phoneLookSeconds);
+            phone.Stow();
+            yield return new WaitForSeconds(phoneAwaySeconds);
+            ShowPhoneFace(screen, secondClockMinutes, secondFloor);
+            phone.TakeOutForCutscene();
+            yield return new WaitForSeconds(phoneLookSeconds);
+            PlayCue(ArrivalCue);
+            yield return new WaitForSeconds(chimeSeconds);
+            IsPhoneEnding = false;
+        }
+
+        private static void ShowPhoneFace(PhoneScreen screen, int minutes, int floor)
+        {
+            if (screen == null) return;
+            screen.GoHome();   // 홈 화면의 큰 시계·층
+            screen.ClockOverride = minutes;
+            screen.FloorOverride = floor;
+        }
+
+        // 이 오브젝트(HUD)의 엘리베이터 소리 묶음을 낸다. 없으면 조용히 넘어감
+        private void PlayCue(string cue)
+        {
+            var emitter = GetComponent<SoundEmitter>();
+            if (emitter != null && emitter.Has(cue)) emitter.Play(cue);
         }
 
         private IEnumerator DescendRoutine()

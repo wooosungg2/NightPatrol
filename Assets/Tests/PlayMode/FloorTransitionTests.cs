@@ -2,9 +2,11 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
 using System.Text.RegularExpressions;
+using NightPatrol.Audio;
 using NightPatrol.Interaction;
 using NightPatrol.Journal;
 using NightPatrol.Patrol;
+using NightPatrol.Phone;
 using NightPatrol.Player;
 using NightPatrol.Run;
 using NUnit.Framework;
@@ -277,6 +279,85 @@ namespace NightPatrol.Tests
             {
                 GameRestart.Override = null;
             }
+        }
+
+        // 12/03 엔딩: 퇴근하면 휴대폰을 두 번 본다 — "05:42 · 1층" → 넣었다가 → "00:00 · 5층" → 엘리베이터 도착 소리 → 어두워짐 → 처음으로
+        [UnityTest]
+        public IEnumerator EndShift_WithAPhone_ShowsTwoTimes_ThenTheArrivalChime_ThenRestarts()
+        {
+            cam.gameObject.AddComponent<Camera>().enabled = false;
+            var phoneObject = new GameObject("Phone");
+            phoneObject.transform.SetParent(cam, false);
+            phoneObject.SetActive(false);
+            var holder = phoneObject.AddComponent<PhoneHolder>();
+            var screen = phoneObject.AddComponent<PhoneScreen>();
+            phoneObject.SetActive(true);
+            var emitter = transition.gameObject.AddComponent<SoundEmitter>();
+            var chime = AudioClip.Create("chime", 4410, 1, 44100, false);
+            SetField(emitter, "cues", new[]
+            {
+                new SoundEmitter.Cue { name = FloorTransition.ArrivalCue, clips = new[] { chime }, pitchJitter = 0f, playOn = SoundEmitter.Moment.Arrived },
+            });
+            SetField(transition, "phonePauseSeconds", 0f);
+            SetField(transition, "phoneLookSeconds", 0.2f);
+            SetField(transition, "phoneAwaySeconds", 0.1f);
+            SetField(transition, "chimeSeconds", 0f);
+            SetField(transition, "blackSeconds", 0f);
+            yield return null;
+            run.JumpBy(4);   // 1층 도착 = 클리어
+            int restarts = 0;
+            GameRestart.Override = _ => restarts++;
+            try
+            {
+                transition.EndShift();
+                Assert.IsTrue(movement.IsBlocked, "조작은 잠긴 채");
+                float until = Time.realtimeSinceStartup + 5f;
+                while (!(holder.IsInHand && screen.ClockOverride == 342) && Time.realtimeSinceStartup < until) yield return null;
+                Assert.IsTrue(holder.IsInHand, "조작이 잠겨 있어도 연출로 꺼냄");
+                Assert.AreEqual(5 * 60 + 42, screen.ClockMinutes, "05:42");
+                Assert.AreEqual(1, screen.FloorOverride, "1층");
+                Assert.IsTrue(transition.IsPhoneEnding);
+                while (screen.ClockOverride != 0 && Time.realtimeSinceStartup < until) yield return null;
+                Assert.AreEqual(0, screen.ClockMinutes, "다시 보면 00:00");
+                Assert.AreEqual(5, screen.FloorOverride, "5층");
+                while (restarts == 0 && Time.realtimeSinceStartup < until) yield return null;
+                Assert.AreEqual(1, restarts, "처음으로 돌아감");
+                Assert.AreEqual(1, emitter.PlayCount, "엘리베이터 도착 소리 한 번 (층 이동 때와 같은 묶음)");
+                Assert.AreEqual(1f, fader.Alpha, "검은 화면인 채로 씬을 다시 부름");
+            }
+            finally
+            {
+                GameRestart.Override = null;
+            }
+        }
+
+        // 12/03 엘리베이터 소리: 하행 소리가 도착보다 길면 도착할 때 줄여 끄고 도착 소리 (이 HUD의 SoundEmitter, 순간에 저절로)
+        [UnityTest]
+        public IEnumerator ElevatorSounds_DescendFadesOut_WhenTheArrivalChimes()
+        {
+            var go = New("ElevatorSounds");
+            go.SetActive(false);
+            var emitter = go.AddComponent<SoundEmitter>();
+            var hum = AudioClip.Create("hum", 44100 * 3, 1, 44100, false);
+            var ding = AudioClip.Create("ding", 4410, 1, 44100, false);
+            SetField(emitter, "cues", new[]
+            {
+                new SoundEmitter.Cue { name = FloorTransition.DescendCue, clips = new[] { hum }, pitchJitter = 0f, playOn = SoundEmitter.Moment.DescendStarted },
+                new SoundEmitter.Cue { name = FloorTransition.ArrivalCue, clips = new[] { ding }, pitchJitter = 0f, playOn = SoundEmitter.Moment.Arrived },
+            });
+            go.SetActive(true);   // OnEnable: 층 이동 연출의 순간을 듣는다
+            yield return null;    // PatrolRun.Start → 5층
+            MakeDoors(0f);
+            transition.Descend();
+            for (int i = 0; i < 120 && !events.Contains("Arrived 4"); i++) yield return null;
+            CollectionAssert.Contains(events, "Arrived 4");
+            Assert.AreEqual(2, emitter.PlayCount, "하행 + 도착");
+            Assert.AreSame(ding, emitter.LastClip);
+            float until = Time.realtimeSinceStartup + SoundEmitter.ArrivalFadeSeconds + 0.5f;
+            while (Time.realtimeSinceStartup < until) yield return null;
+            var sources = go.GetComponents<AudioSource>();
+            Assert.IsFalse(sources[0].isPlaying, "하행 소리는 도착하면서 꺼짐");
+            Assert.AreEqual(1f, sources[0].volume, 1e-4f, "다음 하행을 위해 크기는 되돌려 둠");
         }
 
         [UnityTest]
@@ -561,6 +642,7 @@ namespace NightPatrol.Tests
         public IEnumerator Descend_WithClosedDoors_RidesWithoutDarkening_AndShakes()
         {
             yield return null;
+            fader.SetAlpha(0f);   // 게임은 시작 페이드로 밝아진 뒤 (SetUp은 시작 페이드를 꺼서 CanvasGroup 기본값 1)
             MakeDoors(0.05f);
             SetField(transition, "rideSeconds", 0.4f);
             float darkest = 0f, strongest = 0f;

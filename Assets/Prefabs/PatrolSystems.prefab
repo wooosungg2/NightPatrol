@@ -190,8 +190,10 @@ MonoBehaviour:
   captureColor: {r: 0.75, g: 0.9, b: 1, a: 0.9}
   captureParticles: 60
   captureRadius: 0.7
-  captureClip: {fileID: 0}
-  captureVolume: 0.6
+  captureSeconds: 0.9
+  captureSize: 0.12
+  captureClip: {fileID: 8300000, guid: 1a7a26c0c3fe02746b67844e4fabc5b9, type: 3}
+  captureVolume: 0.7
   particleShader: {fileID: 4800000, guid: 383732c9b4a84b8c95a5dadf345c07ee, type: 3}
 --- !u!114 &9025413678529867162
 MonoBehaviour:

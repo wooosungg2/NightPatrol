@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using NightPatrol.Run;
 using UnityEngine;
@@ -115,8 +116,39 @@ namespace NightPatrol.Audio
             transition.Arrived -= OnArrived;
         }
 
+        /// <summary>도착할 때 하행 소리(운행음이 도착보다 길 때)를 줄여 끄는 시간(초)</summary>
+        public const float ArrivalFadeSeconds = 0.35f;
+
         private void OnDescendStarted() => PlayMoment(Moment.DescendStarted);
-        private void OnArrived(int floor) => PlayMoment(Moment.Arrived);
+
+        // 도착: 아직 나는 하행 소리는 줄여 끄고(파일이 운행보다 길어도 띵과 겹치지 않게) 도착 소리
+        private void OnArrived(int floor)
+        {
+            FadeOutMoment(Moment.DescendStarted, ArrivalFadeSeconds);
+            PlayMoment(Moment.Arrived);
+        }
+
+        /// <summary>이 순간에 울리게 한 묶음 중 지금 나는 소리를 seconds 동안 줄여 끈다</summary>
+        internal void FadeOutMoment(Moment moment, float seconds)
+        {
+            if (cues == null || !isActiveAndEnabled) return;
+            for (int i = 0; i < cues.Length && i < sources.Length; i++)
+                if (cues[i] != null && cues[i].playOn == moment && sources[i] != null && sources[i].isPlaying)
+                    StartCoroutine(FadeOut(sources[i], seconds));
+        }
+
+        private static IEnumerator FadeOut(AudioSource source, float seconds)
+        {
+            float start = source.volume;
+            for (float t = 0f; t < seconds && source != null; t += Time.deltaTime)
+            {
+                source.volume = start * (1f - t / seconds);
+                yield return null;
+            }
+            if (source == null) yield break;
+            source.Stop();
+            source.volume = start;
+        }
 
         /// <summary>이 순간에 울리게 한 묶음을 모두 낸다</summary>
         internal void PlayMoment(Moment moment)

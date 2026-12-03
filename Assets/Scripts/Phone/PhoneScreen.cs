@@ -98,15 +98,21 @@ namespace NightPatrol.Phone
                 if (icon.App == app) return icon.Hint != null && icon.Hint.enabled;
             return false;
         }
-        /// <summary>화면의 시각(분, 자정부터) — 근무 시각(PatrolRun.ClockMinutes), 층 진행이 없으면 씬 시간</summary>
+        /// <summary>화면의 시각(분, 자정부터) — ClockOverride가 있으면 그 값, 아니면 근무 시각(PatrolRun.ClockMinutes), 층 진행이 없으면 씬 시간</summary>
         public int ClockMinutes
         {
             get
             {
+                if (ClockOverride.HasValue) return ClockOverride.Value;
                 var run = PatrolRun.Current;
                 return run != null ? run.ClockMinutes : Mathf.FloorToInt(Time.timeSinceLevelLoad / 60f);
             }
         }
+
+        /// <summary>화면 시각을 이 값(분, 자정부터)으로 고정 — 1층 엔딩 연출용 (05:42 → 00:00). null이면 근무 시각</summary>
+        public int? ClockOverride { get; set; }
+        /// <summary>홈 화면 층 표시를 이 값으로 고정 — 1층 엔딩 연출용 (1층 → 5층). null이면 지금 층</summary>
+        public int? FloorOverride { get; set; }
 
         private void Awake()
         {
@@ -499,7 +505,7 @@ namespace NightPatrol.Phone
         {
             if (clock == null) return;
             var run = PatrolRun.Current;
-            int floor = run != null ? run.CurrentFloor : 0;
+            int floor = FloorOverride ?? (run != null ? run.CurrentFloor : 0);
             if (floor != shownFloor && floorLabel != null)
             {
                 shownFloor = floor;
