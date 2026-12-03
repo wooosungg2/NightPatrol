@@ -13,7 +13,8 @@ namespace NightPatrol.Guide
     /// 카메라 앱을 들고 있으면 뷰파인더 위에, 아니면 화면(눈) 위에 천천히 깜빡인다. 원본 물체·뷰파인더 원본·찍은 사진에는 쓰지 않는다.
     /// 부품 고르기와 그리기는 개발용 F8 외곽선(PhotoDebugView)과 같은 방식 — 셔터 판정이 고른 부품의 렌더러만 마스크에 그리고 그 가장자리를 보인다.
     /// 마스크는 벽 뒤도 그린다 (안내 동안만 보여서, 눈을 돌렸다가 다시 찾을 때 도움이 됨). 그 카메라에 안 보이는 레이어(눈에는 CameraOnly)는 그리지 않는다.
-    /// 무엇을 언제 보일지는 FirstRunGuide가 Target으로 정한다 (null이면 숨김). 개발 빌드가 아니어도 동작한다
+    /// 무엇을 언제 보일지는 FirstRunGuide가 Target으로 정한다 (null이면 숨김). 개발 빌드가 아니어도 동작한다.
+    /// 12/03: 이상현상이 아닌 물체(엘리베이터 옆 소등 스위치)는 Thing — 그 아래 보이는 렌더러 전부. Target이 켜져 있으면 Target이 먼저
     /// </summary>
     [DefaultExecutionOrder(10000)]   // 시선·머리 흔들림(PlayerFeel)이 카메라를 옮긴 뒤에 그린다
     public sealed class GuideOutline : MonoBehaviour
@@ -40,12 +41,14 @@ namespace NightPatrol.Guide
         private GameObject canvasObject;
         private RawImage eyeImage, lensImage;
         private RectTransform lensParent;
-        private Anomaly partsOf;
+        private Object partsOf;
         private float nextRefresh;
         private bool unavailable;
 
         /// <summary>외곽선을 그릴 이상현상 (null이거나 꺼졌으면 숨김)</summary>
         public Anomaly Target { get; set; }
+        /// <summary>이상현상이 아닌 물체 (그 아래 보이는 렌더러 전부, 꺼졌으면 숨김). Target이 켜져 있으면 Target</summary>
+        public Transform Thing { get; set; }
         /// <summary>플레이어 눈 카메라 (화면 위 외곽선)</summary>
         public Camera Eye { get; set; }
         /// <summary>카메라 앱 (들고 있으면 뷰파인더 위 외곽선)</summary>
@@ -63,18 +66,25 @@ namespace NightPatrol.Guide
 
         private void LateUpdate()
         {
-            var target = Target;
-            if (target == null || !target.IsActive || !EnsureResources())
+            var target = Target != null && Target.IsActive ? Target : null;
+            var thing = target == null && Thing != null && Thing.gameObject.activeInHierarchy ? Thing : null;
+            if ((target == null && thing == null) || !EnsureResources())
             {
                 HideAll();
                 return;
             }
             float now = Time.unscaledTime;
-            if (target != partsOf || now >= nextRefresh)
+            Object source = target != null ? target : thing;
+            if (source != partsOf || now >= nextRefresh)
             {
-                partsOf = target;
+                partsOf = source;
                 nextRefresh = now + PhotoSubjects.RefreshSeconds;
-                PhotoSubjects.VisibleParts(target, renderers, markers);
+                if (target != null) PhotoSubjects.VisibleParts(target, renderers, markers);
+                else
+                {
+                    markers.Clear();
+                    thing.GetComponentsInChildren(false, renderers);
+                }
             }
             outlineMaterial.SetColor(OutlineColorId, LineColor);
             var tint = new Color(1f, 1f, 1f, Mathf.Clamp01(Brightness));

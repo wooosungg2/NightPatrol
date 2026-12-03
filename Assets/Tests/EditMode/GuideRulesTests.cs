@@ -63,6 +63,24 @@ namespace NightPatrol.Tests
             Assert.AreEqual(GuideStep.Camera, GuideRules.Pick(facts), "처음 포착한 이상현상 안내가 먼저");
         }
 
+        // 12/03 사용자: "엘리베이터로" 안내 뒤 근처에 가면 스위치 외곽선 + "엘리베이터에 탑승하기 전에 스위치를 눌러 불을 끄세요", 끄면 "E 길게"
+        [Test]
+        public void Pick_LightsOut_NearTheSwitch_BeforeTheHoldStep()
+        {
+            var facts = new GuideFacts { ElevatorReady = true, LightsPending = true };
+            Assert.AreEqual(GuideStep.ElevatorReady, GuideRules.Pick(facts), "멀리 있으면 엘리베이터로");
+            facts.ElevatorAimed = true;
+            Assert.AreEqual(GuideStep.ElevatorReady, GuideRules.Pick(facts), "불을 끄기 전에는 버튼을 봐도 E 길게가 아님");
+            facts.NearSwitch = true;
+            Assert.AreEqual(GuideStep.LightsOut, GuideRules.Pick(facts), "스위치 근처: 소등 안내");
+            facts.LightsPending = false;
+            Assert.AreEqual(GuideStep.Elevator, GuideRules.Pick(facts), "끈 뒤: E 길게");
+            Assert.AreEqual(GuideStep.None, GuideRules.Pick(new GuideFacts { LightsPending = true, NearSwitch = true }),
+                "점검 사항을 끝내기 전에는 스위치 근처여도 안내 없음");
+            StringAssert.Contains("엘리베이터에 탑승하기 전에", GuideRules.Text(GuideStep.LightsOut, "Tab", "Q", "E"));
+            StringAssert.Contains("스위치를 눌러 불을 끄세요", GuideRules.Text(GuideStep.LightsOut, "Tab", "Q", "E"));
+        }
+
         [Test]
         public void Pick_SkipsWhatThePlayerAlreadyDid()
         {
@@ -78,12 +96,12 @@ namespace NightPatrol.Tests
             StringAssert.Contains("<b>Tab</b>", GuideRules.Text(GuideStep.Journal, "Tab", "Q", "E"));
             StringAssert.Contains("<b>J</b>", GuideRules.Text(GuideStep.Journal, "J", "Q", "E"), "바꾼 키");
             StringAssert.Contains("<b>Tab</b>", GuideRules.Text(GuideStep.Journal, null, null, null), "키를 모르면 기본 키");
-            StringAssert.Contains("<b>Q</b> 휴대폰 → 휠로 카메라", GuideRules.Text(GuideStep.Camera, "Tab", "Q", "E"));
-            StringAssert.Contains("<b>E</b> 길게", GuideRules.Text(GuideStep.Elevator, "Tab", "Q", "-"));
+            StringAssert.Contains("<b>Q</b></color> 휴대폰 → 휠로 카메라", GuideRules.Text(GuideStep.Camera, "Tab", "Q", "E"), "키 이름은 강조 색");
+            StringAssert.Contains("<b>E</b></color> 길게", GuideRules.Text(GuideStep.Elevator, "Tab", "Q", "-"), "키를 모르면(-) 기본 키");
             StringAssert.Contains("찍은 이상현상은 사라집니다", GuideRules.Text(GuideStep.Shutter, "Tab", "Q", "E"));
             StringAssert.Contains("엘리베이터로 돌아가 다음 층으로 내려가세요", GuideRules.Text(GuideStep.ElevatorReady, "Tab", "Q", "E"));
             Assert.AreEqual(string.Empty, GuideRules.Text(GuideStep.None, "Tab", "Q", "E"));
-            foreach (var step in new[] { GuideStep.Journal, GuideStep.Elevator, GuideStep.Camera, GuideStep.Shutter, GuideStep.ElevatorReady })
+            foreach (var step in new[] { GuideStep.Journal, GuideStep.Elevator, GuideStep.Camera, GuideStep.Shutter, GuideStep.ElevatorReady, GuideStep.LightsOut })
                 Assert.AreEqual(1, GuideRules.Text(step, "Tab", "Q", "E").Split('\n').Length - 1, $"{step}: 두 줄");
         }
 

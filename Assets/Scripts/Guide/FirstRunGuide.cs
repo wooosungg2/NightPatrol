@@ -18,7 +18,10 @@ namespace NightPatrol.Guide
     /// - 일지: 층이 시작되면 (5층 처음) "Tab 근무일지 보기"
     /// - 엘리베이터: 처음으로 점검 사항을 모두 처리하면 "엘리베이터로 돌아가 다음 층으로 내려가세요", 그 뒤 버튼을 보면 "E 길게, 내려갈 때 판정".
     ///   둘 다 엘리베이터를 E로 길게 눌러 탈 때까지 남는다 (12/02 사용자: 엘리베이터를 타야 한다는 것 자체를 모를 수 있음).
-    ///   점검 사항을 끝내기 전에 버튼을 보는 것으로는 안 뜬다 (시작 자리가 엘리베이터 앞이라 일하기 전에 누르게 되지 않게)
+    ///   점검 사항을 끝내기 전에 버튼을 보는 것으로는 안 뜬다 (시작 자리가 엘리베이터 앞이라 일하기 전에 누르게 되지 않게).
+    /// - 소등 (12/03 사용자): "엘리베이터로" 안내 뒤(최소 2.5초) 엘리베이터 옆 소등 스위치(LightsOut) 근처에 오면 스위치에 노란 외곽선과
+    ///   "엘리베이터에 탑승하기 전에 스위치를 눌러 불을 끄세요". 불을 끄면 바로 "E 길게". 불을 끄기 전에는 버튼을 봐도 "E 길게"로 안 바뀐다
+    ///   (엘리베이터 자체는 막지 않음)
     /// - 카메라: 찍을 수 있는 이상현상을 처음 화면 가운데에 두면 (4층부터) 잠깐 느려지며 "Q 휴대폰 → 휠로 카메라 → 클릭".
     ///   포착은 셔터와 같은 판정(PhotoJudge)을 눈 카메라로 돌린 것이라, 안내가 뜬 자리에서 실제로 찍힌다
     /// - 촬영: 카메라를 처음 열면 "조준 박스 안에 넣고 클릭, 찍으면 사라짐"
@@ -48,6 +51,11 @@ namespace NightPatrol.Guide
         [SerializeField, Min(1)] private int spotChecks = 2;
         [Tooltip("첫 이상현상 외곽선을 보여 주는 최대 시간 (초, 안내를 띄울 수 있는 동안만 셈). 그 전에 찍으면 바로 끝")]
         [SerializeField, Min(1f)] private float outlineSeconds = 20f;
+        [Tooltip("\"엘리베이터로\" 안내 뒤 엘리베이터 옆 소등 스위치에 이만큼(m, 수평) 다가가면 스위치 외곽선과 소등 안내")]
+        [SerializeField, Min(1f)] private float switchNearDistance = 6f;
+
+        /// <summary>"엘리베이터로" 안내를 적어도 이만큼(초) 보여 준 뒤에 소등 안내로 바꾼다 (이미 스위치 근처에 있어도)</summary>
+        public const float ReadyMinSeconds = 2.5f;
 
         private static readonly PhotoRules DefaultRules = new PhotoRules();
 
@@ -68,8 +76,9 @@ namespace NightPatrol.Guide
         private bool journalDone, elevatorDone, cameraDone, shutterDone;
         private bool journalPending, aimingElevator, spotted, slowUsed;
         private bool tasksWereOpen, readyPending, readyDone, elevatorAimed;   // "엘리베이터로" 안내 (한판에 처음 한 번)
+        private bool nearSwitch, lightsGuided, lightsDone;   // 소등 안내: 스위치 근처에 왔음(불을 끌 때까지), 이번 층에 띄웠음, 안내 뒤 불을 껐음
         private int spotStreak;
-        private float nextSpot, retryAt, shownFor, nextTaskCheck;
+        private float nextSpot, retryAt, shownFor, nextTaskCheck, readyShownFor;
         private const float TaskCheckSeconds = 0.25f;   // 남은 일 검사 간격 (씬 전체를 봄)
         private float restoreAt = -1f;
         private GuideStep showing = GuideStep.None;
@@ -88,6 +97,7 @@ namespace NightPatrol.Guide
             step == GuideStep.Elevator ? elevatorDone :
             step == GuideStep.Camera ? cameraDone || shutterDone :
             step == GuideStep.Shutter ? shutterDone :
+            step == GuideStep.LightsOut ? lightsDone :
             step == GuideStep.ElevatorReady && readyDone;
 
         /// <summary>테스트용: 안내를 띄워도 되는지 (null이면 메뉴·화면 덮임·조작 가능 여부로)</summary>
@@ -104,6 +114,10 @@ namespace NightPatrol.Guide
         public bool OutlineDone => outlineDone;
         /// <summary>테스트용: 엘리베이터 버튼을 보고 있는지 (null이면 PlayerInteractor가 조준한 대상)</summary>
         public Func<bool> AimingElevatorOverride { get; set; }
+        /// <summary>테스트용: 소등 스위치 근처인지 (null이면 플레이어와 스위치의 수평 거리 ≤ Switch Near Distance)</summary>
+        public Func<bool> NearSwitchOverride { get; set; }
+        /// <summary>외곽선을 그리는 물체 (소등 안내의 스위치, 없으면 null)</summary>
+        public Transform OutlinedThing => outline != null ? outline.Thing : null;
 
         private void Awake()
         {
@@ -144,7 +158,11 @@ namespace NightPatrol.Guide
             if (interactor != null) interactor.TargetChanged -= OnTargetChanged;
             EndSlow();
             Hide();
-            if (outline != null) outline.Target = null;
+            if (outline != null)
+            {
+                outline.Target = null;
+                outline.Thing = null;
+            }
             var screen = cameraApp != null ? cameraApp.Screen : null;
             if (screen != null && screen.Hinted == cameraApp) screen.Hinted = null;
         }
@@ -164,6 +182,8 @@ namespace NightPatrol.Guide
             if (target != null) outlineDone = true;   // 외곽선을 보여 주던 층이 끝남 — 처음 한 번으로 끝
             target = null;
             tasksWereOpen = readyPending = false;
+            nearSwitch = lightsGuided = false;
+            readyShownFor = 0f;
             if (tasks == null) tasks = FindAnyObjectByType<FloorTasks>();
         }
 
@@ -196,9 +216,15 @@ namespace NightPatrol.Guide
             UpdateSpotting(now);
             UpdateTasks(now);
             bool aiming = AimingElevatorOverride != null ? AimingElevatorOverride() : aimingElevator;
-            if (readyPending && aiming) elevatorAimed = true;   // 그 뒤로는 "E 길게" 안내를 탈 때까지
-
+            bool lightsPending = LightsOut.Pending;
             bool canShow = CanShow();
+            if (showing == GuideStep.ElevatorReady && canShow) readyShownFor += Time.unscaledDeltaTime;
+            // "엘리베이터로"를 읽을 만큼 보여 준 뒤 스위치 근처면 소등 안내로 (불을 끌 때까지 유지)
+            if (readyPending && lightsPending && !nearSwitch && readyShownFor >= ReadyMinSeconds && NearSwitch()) nearSwitch = true;
+            if (!lightsPending) nearSwitch = false;
+            // 불을 끈 뒤에만 "E 길게": 버튼을 봤거나, 소등 안내를 따라 막 껐으면 바로
+            if (readyPending && !lightsPending && (aiming || lightsGuided)) elevatorAimed = true;
+
             if (showing != GuideStep.None)
             {
                 if (canShow) shownFor += Time.unscaledDeltaTime;
@@ -216,6 +242,8 @@ namespace NightPatrol.Guide
                     CameraOpen = cameraOpen,
                     ElevatorReady = readyPending,
                     ElevatorAimed = elevatorAimed,
+                    LightsPending = lightsPending,
+                    NearSwitch = nearSwitch,
                 });
                 if (next != GuideStep.None) Show(next);
             }
@@ -243,6 +271,17 @@ namespace NightPatrol.Guide
                 else if (screen.Hinted == cameraApp) screen.Hinted = null;
             }
             if (outline == null) return;
+            // 소등 안내 동안은 스위치 외곽선 (첫 이상현상 외곽선은 그동안 쉼)
+            var lights = LightsOut.Current;
+            if (showing == GuideStep.LightsOut && lights != null && lights.Switch != null)
+            {
+                outline.Target = null;
+                outline.Thing = canShow ? lights.Switch : null;
+                outline.Brightness = GuideRules.Blink(shownFor);
+                if (outline.Eye == null || !outline.Eye.isActiveAndEnabled) outline.Eye = EyeCamera();
+                return;
+            }
+            outline.Thing = null;
             bool show = false;
             if (target != null && !outlineDone)
             {
@@ -294,7 +333,12 @@ namespace NightPatrol.Guide
                 case GuideStep.Elevator:
                     return !readyPending;   // 눈을 돌려도 엘리베이터를 E로 길게 눌러 탈 때까지 (점검 사항을 다시 열면 숨김)
                 case GuideStep.ElevatorReady:
-                    return !readyPending || elevatorAimed;   // 버튼을 보면 "E 길게" 안내로 바뀜
+                    return !readyPending || elevatorAimed || (nearSwitch && LightsOut.Pending);   // 버튼을 보면 "E 길게", 스위치 근처면 소등 안내로
+                case GuideStep.LightsOut:
+                    if (!readyPending) return true;   // 점검 사항을 다시 열었음
+                    if (LightsOut.Pending) return false;   // 불을 끌 때까지
+                    lightsDone = true;
+                    return true;
                 default:
                     return true;
             }
@@ -307,7 +351,21 @@ namespace NightPatrol.Guide
             card?.Show(GuideRules.Text(step, journal != null ? journal.ToggleKey : null,
                 phone != null ? phone.PhoneKey : null, phone != null ? phone.InteractKey : null));
             if (step == GuideStep.Camera && !slowUsed) BeginSlow();
+            if (step == GuideStep.LightsOut) lightsGuided = true;
             Debug.Log($"[Guide] 안내: {step}", this);
+        }
+
+        // 엘리베이터 옆 소등 스위치 근처인지 (같은 층, 수평 거리)
+        private bool NearSwitch()
+        {
+            if (NearSwitchOverride != null) return NearSwitchOverride();
+            var lights = LightsOut.Current;
+            var player = PlayerControl.Current;
+            if (lights == null || lights.Switch == null || player == null) return false;
+            var d = lights.Switch.position - player.transform.position;
+            if (Mathf.Abs(d.y) > 3f) return false;
+            d.y = 0f;
+            return d.magnitude <= switchNearDistance;
         }
 
         private void Hide()

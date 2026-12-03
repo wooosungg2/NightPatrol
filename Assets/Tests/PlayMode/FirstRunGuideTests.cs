@@ -148,7 +148,7 @@ namespace NightPatrol.Tests
             spotted = true;
             yield return WaitFor(GuideStep.Camera);
 
-            StringAssert.Contains("<b>Q</b> 휴대폰 → 휠로 카메라", guide.Text);
+            StringAssert.Contains("<b>Q</b></color> 휴대폰 → 휠로 카메라", guide.Text);
             Assert.AreEqual(GuideRules.SlowScale, Time.timeScale, 1e-4f, "처음 포착 때 잠깐 느려짐");
             Assert.IsTrue(guide.IsSlowing);
 
@@ -361,6 +361,7 @@ namespace NightPatrol.Tests
                 SetField(tasks, "maxTasks", 1);
                 bool aiming = false;
                 guide.AimingElevatorOverride = () => aiming;
+                run.RestartFloor();   // SetUp에서 만든 층 진행은 시험 본문 전에 이미 시작함 — 점검 항목 표를 붙인 뒤 다시 시작
                 yield return StartAndReadTheJournal();   // 5층 시작: 전등이 점검 사항 (꺼야 함)
                 Assert.IsFalse(lamp.normal);
                 aiming = true;
@@ -399,6 +400,60 @@ namespace NightPatrol.Tests
             }
         }
 
+        // 12/03 사용자: "엘리베이터로" 안내 뒤 근처에 가면 스위치에 외곽선 + "엘리베이터에 탑승하기 전에 스위치를 눌러 불을 끄세요".
+        // 끄기 전에는 버튼을 봐도 "E 길게"로 안 바뀌고, 끄면 버튼을 안 봐도 바로 "E 길게". 엘리베이터 자체는 막지 않음
+        [UnityTest]
+        public IEnumerator ElevatorGuide_NearTheSwitch_OutlinesIt_ThenSaysHoldE_OnceTheLightsAreOut()
+        {
+            var car = New("Elevator_Base").transform;   // 스위치가 붙을 엘리베이터 (버튼 판)
+            var panel = new GameObject("CarPanel_Main");
+            panel.transform.SetParent(car, false);
+            panel.AddComponent<Elevator>();
+            var lightsOut = New("LightsOut").AddComponent<LightsOut>();
+            var lamp = New("Corridor.Lamp.01").AddComponent<FakeTaskObject>();
+            lamp.Id = "Corridor.Lamp.01";
+            var tasks = run.gameObject.AddComponent<FloorTasks>();
+            var table = ScriptableObject.CreateInstance<TaskTable>();
+            try
+            {
+                SetField(table, "entries", new[] { new TaskTable.Entry { label = "전등 끄기", ids = new[] { "Corridor.Lamp.01" } } });
+                SetField(tasks, "table", table);
+                SetField(tasks, "minTasks", 1);
+                SetField(tasks, "maxTasks", 1);
+                bool aiming = false, near = true;   // 점검 사항을 엘리베이터 옆에서 끝냄
+                guide.AimingElevatorOverride = () => aiming;
+                guide.NearSwitchOverride = () => near;
+                run.RestartFloor();
+                yield return StartAndReadTheJournal();
+                lamp.normal = true;   // 점검 사항 처리
+                yield return WaitFor(GuideStep.ElevatorReady);
+                Assert.IsTrue(LightsOut.Pending, "아직 불을 안 끔");
+                Assert.IsNull(guide.OutlinedThing);
+                aiming = true;   // 끄기 전에 버튼을 봄
+                yield return new WaitForSecondsRealtime(1f);
+                Assert.AreEqual(GuideStep.ElevatorReady, guide.Showing, "\"엘리베이터로\"를 읽을 시간 — 버튼을 봐도 \"E 길게\"로 안 바뀜");
+
+                yield return WaitFor(GuideStep.LightsOut, FirstRunGuide.ReadyMinSeconds + 1f);   // 근처: 소등 안내로
+                StringAssert.Contains("엘리베이터에 탑승하기 전에", guide.Text);
+                Assert.AreSame(lightsOut.Switch, guide.OutlinedThing, "스위치에 외곽선");
+                Assert.IsNull(guide.Outlined, "이상현상 외곽선 아님");
+                near = false;   // 멀어져도 불을 끌 때까지 남음
+                yield return new WaitForSecondsRealtime(0.5f);
+                Assert.AreEqual(GuideStep.LightsOut, guide.Showing);
+
+                aiming = false;
+                lightsOut.Interact(null);   // 문 옆 스위치로 소등
+                yield return WaitFor(GuideStep.Elevator);
+                StringAssert.Contains("길게", guide.Text);
+                Assert.IsNull(guide.OutlinedThing, "외곽선 끝");
+                Assert.IsTrue(guide.IsDone(GuideStep.LightsOut));
+            }
+            finally
+            {
+                Object.DestroyImmediate(table);
+            }
+        }
+
         [UnityTest]
         public IEnumerator ElevatorReady_NotShown_OnAFloorThatHadNothingToDo()
         {
@@ -424,6 +479,7 @@ namespace NightPatrol.Tests
                 SetField(tasks, "table", table);
                 SetField(tasks, "minTasks", 1);
                 SetField(tasks, "maxTasks", 1);
+                run.RestartFloor();   // 점검 항목 표를 붙인 뒤 다시 시작 (SetUp의 층 진행은 이미 시작함)
                 yield return StartAndReadTheJournal();   // 5층 시작: 전등만 점검 사항
                 Assert.IsFalse(lamp.normal);
                 Assert.IsTrue(window.normal);
@@ -446,6 +502,8 @@ namespace NightPatrol.Tests
         public IEnumerator NothingShows_WhileTheGameCannotShowIt_AndTheTimerWaits()
         {
             canShow = false;   // ESC 메뉴·층 이동 화면·조작 잠금
+            guide.enabled = false;   // 시험 틀이 본문 전 첫 프레임에 이미 띄운 카드를 내리고(상태는 그대로) 가려진 채로 다시
+            guide.enabled = true;
             yield return null;
             yield return null;
             Assert.AreEqual(GuideStep.None, guide.Showing);

@@ -16,6 +16,11 @@ namespace NightPatrol.Guide
         Shutter,
         /// <summary>처음으로 점검 사항을 모두 처리하면 "엘리베이터로 내려가세요" — 버튼을 보면 Elevator로 바뀌고, 엘리베이터를 탈 때까지 남음</summary>
         ElevatorReady,
+        /// <summary>
+        /// 12/03: "엘리베이터로" 안내 뒤 엘리베이터 근처에 오면 문 옆 소등 스위치에 외곽선 + "엘리베이터에 탑승하기 전에 스위치를 눌러 불을 끄세요".
+        /// 불을 끄면 바로 Elevator("E 길게")로
+        /// </summary>
+        LightsOut,
     }
 
     /// <summary>안내를 고를 때 보는 사실 (FirstRunGuide가 채움)</summary>
@@ -33,6 +38,10 @@ namespace NightPatrol.Guide
         public bool ElevatorReady;
         /// <summary>그 뒤 엘리베이터 버튼을 본 적이 있음 → "E 길게" 안내로 바뀌어 탈 때까지</summary>
         public bool ElevatorAimed;
+        /// <summary>엘리베이터 옆 소등 스위치가 있고 이 층 불을 아직 안 껐음</summary>
+        public bool LightsPending;
+        /// <summary>"엘리베이터로" 안내 뒤 소등 스위치 근처에 옴 (불을 끌 때까지 유지)</summary>
+        public bool NearSwitch;
     }
 
     /// <summary>느려짐을 어떻게 할지</summary>
@@ -78,14 +87,18 @@ namespace NightPatrol.Guide
         }
 
         /// <summary>
-        /// 지금 보여 줄 안내 하나: 카메라를 든 동안은 촬영 안내만, 그다음 포착한 이상현상 → 엘리베이터 (버튼을 봤으면 "E 길게", 아니면 "엘리베이터로") → 일지 순.
-        /// 이미 해 본 동작은 안내하지 않는다
+        /// 지금 보여 줄 안내 하나: 카메라를 든 동안은 촬영 안내만, 그다음 포착한 이상현상 → 엘리베이터 (불을 안 껐으면 스위치 근처에서 소등,
+        /// 껐으면 버튼을 봤을 때 "E 길게", 아니면 "엘리베이터로") → 일지 순. 이미 해 본 동작은 안내하지 않는다
         /// </summary>
         public static GuideStep Pick(GuideFacts facts)
         {
             if (facts.CameraOpen) return facts.ShutterDone ? GuideStep.None : GuideStep.Shutter;
             if (facts.Spotted && !facts.CameraDone && !facts.ShutterDone) return GuideStep.Camera;
-            if (facts.ElevatorReady) return facts.ElevatorAimed ? GuideStep.Elevator : GuideStep.ElevatorReady;
+            if (facts.ElevatorReady)
+            {
+                if (facts.LightsPending) return facts.NearSwitch ? GuideStep.LightsOut : GuideStep.ElevatorReady;
+                return facts.ElevatorAimed ? GuideStep.Elevator : GuideStep.ElevatorReady;
+            }
             if (facts.JournalPending && !facts.JournalDone) return GuideStep.Journal;
             return GuideStep.None;
         }
@@ -105,6 +118,8 @@ namespace NightPatrol.Guide
                     return $"조준 박스 안에 넣고 {Key("클릭", "클릭")}으로 촬영\n찍은 이상현상은 사라집니다";
                 case GuideStep.ElevatorReady:
                     return "점검 사항을 모두 처리했습니다\n엘리베이터로 돌아가 다음 층으로 내려가세요";
+                case GuideStep.LightsOut:
+                    return "엘리베이터에 탑승하기 전에\n스위치를 눌러 불을 끄세요";
                 default:
                     return string.Empty;
             }
