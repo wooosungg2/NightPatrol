@@ -159,6 +159,7 @@ namespace NightPatrol.Phone
         {
             run = FindAnyObjectByType<PatrolRun>();
             if (run == null) return;
+            run.FloorReset += OnFloorReset;
             run.FloorStarted += OnFloorChanged;
             run.Cleared += OnCleared;
         }
@@ -167,6 +168,7 @@ namespace NightPatrol.Phone
         {
             if (run != null)
             {
+                run.FloorReset -= OnFloorReset;
                 run.FloorStarted -= OnFloorChanged;
                 run.Cleared -= OnCleared;
             }
@@ -181,6 +183,9 @@ namespace NightPatrol.Phone
             ClearPictures();
             base.OnDestroy();
         }
+
+        // 층이 다시 시작하면 사라지던 복사본을 지우고, 숨겨 둔 정상 모습을 이상현상이 다시 켜지기 전에 바로 되돌린다
+        private void OnFloorReset(int floor) => CaptureVanish.StopAll();
 
         // 사진은 그 층의 증거 — 층이 바뀌면 사진도 비운다 (장수·찍힌 기록은 PatrolRun.Photos가 비움)
         private void OnFloorChanged(int floor) => ResetFloor();
@@ -320,8 +325,10 @@ namespace NightPatrol.Phone
             if (run != null) run.Photos.Record(inShot, run.PlaySeconds);
             if (vanishOnCapture)
             {
-                if (vanishEffect && inShot.Count > 0) PlayVanish(inShot);
+                bool effect = vanishEffect && inShot.Count > 0;
+                if (effect) PlayVanish(inShot);
                 DeactivateCaptured(inShot);
+                if (effect) HoldBackNormalLook(inShot);
             }
             pictures.Add(picture);
             if (temporary && !IsOpen) DropLens();
@@ -347,6 +354,13 @@ namespace NightPatrol.Phone
         private void PlayVanish(IReadOnlyList<Anomaly> inShot)
         {
             try { CaptureVanish.Play(inShot, lens.transform.position, vanishSeconds); }
+            catch (Exception exception) { Debug.LogException(exception, this); }
+        }
+
+        // 끄면서 돌아온 정상 모습은 빛 알갱이가 다 모인 뒤에 보이게 (12/03, 연출이 실패해도 끄기·판정은 이미 끝남)
+        private void HoldBackNormalLook(IReadOnlyList<Anomaly> inShot)
+        {
+            try { CaptureVanish.HoldBack(inShot); }
             catch (Exception exception) { Debug.LogException(exception, this); }
         }
 

@@ -366,6 +366,27 @@ namespace NightPatrol.Photo
             }
         }
 
+        /// <summary>
+        /// 그 이상현상이 꺼지면서 모습을 바꿀 수 있는 렌더러를 result에 더한다 (꺼진 것 포함, 이미 든 것은 빼고):
+        /// 이상현상 아래와 칸에 든 물체 아래 (렌더러가 MaxRenderersPerObject개를 넘는 큰 물체는 뺌). 플레이어·1인칭·다른 이상현상 부품은 뺀다.
+        /// 찍혀 사라지는 모습(CaptureVanish)이 끄기 전후를 비교해, 돌아온 정상 모습을 빛 알갱이가 다 모일 때까지 숨기는 데 쓴다
+        /// </summary>
+        public static void ChangeableRenderers(Anomaly anomaly, List<Renderer> result)
+        {
+            if (anomaly == null || result == null) return;
+            var seen = new HashSet<Renderer>(result);
+            var roots = ReferencedObjects(anomaly);
+            roots.Remove(anomaly.gameObject);
+            roots.Insert(0, anomaly.gameObject);
+            foreach (var root in roots)
+            {
+                var renderers = root.GetComponentsInChildren<Renderer>(true);
+                if (root != anomaly.gameObject && renderers.Length > MaxRenderersPerObject) continue;
+                foreach (var renderer in renderers)
+                    if (!Excluded(renderer, anomaly) && seen.Add(renderer)) result.Add(renderer);
+            }
+        }
+
         private static bool SameBounds(Bounds a, Bounds b) =>
             (a.center - b.center).sqrMagnitude < 0.00000001f && (a.size - b.size).sqrMagnitude < 0.00000001f;
 

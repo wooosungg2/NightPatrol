@@ -12,7 +12,9 @@ namespace NightPatrol.Photo
     /// 돌거나 모이지 않고 제자리에서 줄어든다 — 방 안에 선 플레이어 쪽으로 물건이 휩쓸려 오지 않게.
     /// 복사본은 충돌체·이상현상·점검 사물이 없는 그림이라 촬영 판정·외곽선·점검에 안 걸린다.
     /// 빛 알갱이(송지우님 PhotoFlash)는 TryGetSpot으로 같은 가운데·크기·시간에 맞춘다.
-    /// CameraApp이 끄기 직전에 Play를 부른다. Play 중에만 동작한다 (EditMode에서는 아무것도 안 함)
+    /// 12/03 사용자: 빛 알갱이가 다 모이기 전에 정상 모습(되돌아온 화분·안내판·벨 등)이 먼저 보이던 것 — 끈 직후 HoldBack으로
+    /// 돌아온 정상 모습의 그림만 숨겼다가(충돌·조작·판정은 그대로), 다 모이는 순간(반짝) 다시 켠다.
+    /// CameraApp이 끄기 직전에 Play, 끈 직후에 HoldBack을 부른다. Play 중에만 동작한다 (EditMode에서는 아무것도 안 함)
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class CaptureVanish : MonoBehaviour
@@ -63,7 +65,15 @@ namespace NightPatrol.Photo
             public Anomaly Source;
             public Vector3 Center, Shift;
             public float Seconds, Elapsed, Pull, Spin;
+            public bool Checked;
             public readonly List<Part> Parts = new List<Part>();
+            /// <summary>찍히던 부품 (복사하지 못한 것 포함)</summary>
+            public readonly List<Renderer> Sources = new List<Renderer>();
+            /// <summary>꺼지면서 모습이 바뀔 수 있는 렌더러와, 그중 끄기 전에 보이던 것</summary>
+            public readonly List<Renderer> Watched = new List<Renderer>();
+            public readonly HashSet<Renderer> ShownBefore = new HashSet<Renderer>();
+            /// <summary>다 모일 때까지 숨긴 정상 모습</summary>
+            public readonly List<Renderer> Held = new List<Renderer>();
         }
 
         private static CaptureVanish runner;
@@ -113,20 +123,47 @@ namespace NightPatrol.Photo
 
                 foreach (var renderer in renderers)
                 {
-                    if (vanish.Parts.Count >= MaxParts) break;
+                    vanish.Sources.Add(renderer);
+                    if (vanish.Parts.Count >= MaxParts) continue;
                     var part = Copy(renderer, Runner().transform);
                     if (part == null) continue;
                     part.Offset = part.Copy.position - vanish.Center;
                     vanish.Parts.Add(part);
                 }
+                // 끄기 전 모습: 끈 뒤에 새로 보이는 것(되돌아온 정상 물체)을 HoldBack이 찾게
+                PhotoSubjects.ChangeableRenderers(anomaly, vanish.Watched);
+                foreach (var renderer in vanish.Watched)
+                    if (Shown(renderer)) vanish.ShownBefore.Add(renderer);
                 spots[anomaly] = new Spot(vanish.Center, Mathf.Clamp(raw, MinRadius, MaxRadius), vanish.Seconds, Time.time, vanish.Parts.Count);
-                if (vanish.Parts.Count == 0) continue;
                 Pose(vanish, 0f);
-                runner.running.Add(vanish);
+                Runner().running.Add(vanish);   // 복사한 부품이 없어도 (빛 알갱이만 모여도) 정상 모습은 다 모인 뒤에
                 total += vanish.Parts.Count;
             }
             renderers.Clear();
             markers.Clear();
+            return total;
+        }
+
+        /// <summary>
+        /// 이상현상을 끈 직후에 부른다 (CameraApp: Play → Deactivate → HoldBack). 끄면서 돌아온 정상 모습 — 새로 보이게 된 렌더러와,
+        /// 찍히던 부품 중 그대로 보이는 것(같은 렌더러가 정상 모습으로 바뀐 안내판·벨·모니터 화면 등) — 의 그림을
+        /// 빨려 들어가기가 끝날 때까지 끈다. 끝나면(또는 StopAll) 숨긴 것만 다시 켠다. 이상현상마다 한 번. 반환: 숨긴 렌더러 수
+        /// </summary>
+        public static int HoldBack(IReadOnlyList<Anomaly> anomalies)
+        {
+            if (runner == null || anomalies == null) return 0;
+            int total = 0;
+            foreach (var vanish in runner.running)
+            {
+                if (vanish.Checked || vanish.Source == null || !Contains(anomalies, vanish.Source)) continue;
+                vanish.Checked = true;
+                PhotoSubjects.ChangeableRenderers(vanish.Source, vanish.Watched);   // 끄면서 새로 생긴 물체도
+                foreach (var renderer in vanish.Watched)
+                    if (Shown(renderer) && !vanish.ShownBefore.Contains(renderer)) Hold(vanish, renderer);
+                foreach (var renderer in vanish.Sources)
+                    if (Shown(renderer)) Hold(vanish, renderer);
+                total += vanish.Held.Count;
+            }
             return total;
         }
 
@@ -138,7 +175,7 @@ namespace NightPatrol.Photo
             return false;
         }
 
-        /// <summary>사라지는 중인 복사본을 모두 바로 지운다</summary>
+        /// <summary>사라지는 중인 복사본을 모두 바로 지우고, 숨겨 둔 정상 모습을 바로 켠다 (층이 다시 시작할 때 등)</summary>
         public static void StopAll()
         {
             if (runner == null) return;
@@ -210,6 +247,24 @@ namespace NightPatrol.Photo
                 if (part.OwnedMesh != null) Destroy(part.OwnedMesh);
             }
             vanish.Parts.Clear();
+            foreach (var renderer in vanish.Held)
+                if (renderer != null) renderer.enabled = true;   // 다 모임: 정상 모습이 반짝과 함께 나타남
+            vanish.Held.Clear();
+        }
+
+        private static void Hold(Vanish vanish, Renderer renderer)
+        {
+            renderer.enabled = false;
+            vanish.Held.Add(renderer);
+        }
+
+        private static bool Shown(Renderer renderer) => renderer != null && renderer.enabled && renderer.gameObject.activeInHierarchy;
+
+        private static bool Contains(IReadOnlyList<Anomaly> anomalies, Anomaly anomaly)
+        {
+            foreach (var item in anomalies)
+                if (item == anomaly) return true;
+            return false;
         }
 
         private static bool TryBounds(List<Renderer> parts, List<Vector3> points, out Bounds bounds)
