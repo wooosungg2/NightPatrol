@@ -38,7 +38,7 @@ namespace NightPatrol.Editor
             }
             var facts = SceneCheck.Gather(SceneManager.GetActiveScene());
             checkedScene = facts.SceneName;
-            issues = SceneCheck.Check(facts);
+            issues = SceneCheck.Check(facts, demoPlan: true);   // 게임 씬이면 시연 빌드 시나리오도 대 봄 (12/03)
             note = string.Empty;
         }
 

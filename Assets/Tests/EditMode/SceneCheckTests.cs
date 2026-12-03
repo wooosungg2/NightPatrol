@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using NightPatrol.Debugging;
+using NightPatrol.Demo;
 using NightPatrol.Journal;
 using NightPatrol.Menu;
 using NightPatrol.Patrol;
@@ -549,6 +550,37 @@ namespace NightPatrol.Tests
             clipboard.AddComponent<PauseMenu>();
             New("HUD", player.transform).AddComponent<FloorTransition>();
             Assert.AreEqual(string.Empty, SceneCheck.MissingPlayerParts(movement));
+        }
+
+        // 12/03 시연 대조: 팀원 맵을 합친 뒤 메뉴 한 번으로 시연 이상현상·점검 사항이 씬에 있는지 (DemoScenario는 켜진 오브젝트에서 이름으로 찾음)
+        [Test]
+        public void CheckDemo_FindsMissingOrOffAnomalies_AndTargetsOutsideTheRow()
+        {
+            var facts = new SceneFacts();
+            facts.Anomalies.Add(new AnomalyFact { Name = "A", Active = true });
+            facts.Anomalies.Add(new AnomalyFact { Name = "B", Active = false });
+            facts.Objects.Add(new PatrolFact { Id = "R17.Door.01", Active = true });
+            var entries = new[] { new TaskTable.Entry { label = "교수실 구역 잠금 확인", ids = new[] { "R05~R19.Door.*" } } };
+            var plan = new[]
+            {
+                new DemoFloor
+                {
+                    floor = 4, anomalies = new[] { "A", "B", "C" },
+                    tasks = new[] { new DemoTask { row = 1, target = "R17.Door.*" }, new DemoTask { row = 1, target = "R20.Door.*" }, new DemoTask { row = 2 } },
+                },
+            };
+            var issues = SceneCheck.CheckDemo(plan, facts, entries);
+            var errors = issues.Where(i => i.Level == CheckLevel.Error).Select(i => i.Message).ToList();
+            Assert.AreEqual(4, errors.Count, string.Join(" | ", issues));
+            Assert.IsTrue(errors.Any(m => m.Contains("'B'") && m.Contains("꺼져 있음")));
+            Assert.IsTrue(errors.Any(m => m.Contains("'C'") && m.Contains("씬에 없음")));
+            Assert.IsTrue(errors.Any(m => m.Contains("R20.Door.*")), "그 줄의 대상이 아님");
+            Assert.IsTrue(errors.Any(m => m.Contains("2번 줄") && m.Contains("표에 없음")));
+
+            var good = new[] { new DemoFloor { floor = 4, anomalies = new[] { "A" }, tasks = new[] { new DemoTask { row = 1, target = "R17.Door.*" } } } };
+            var ok = SceneCheck.CheckDemo(good, facts, entries);
+            Assert.AreEqual(1, ok.Count);
+            Assert.AreEqual(CheckLevel.Info, ok[0].Level, "문제가 없으면 정보 한 줄");
         }
     }
 }
