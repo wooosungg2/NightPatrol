@@ -68,6 +68,63 @@ MonoBehaviour:
   particleShader: {fileID: 4800000, guid: 383732c9b4a84b8c95a5dadf345c07ee, type: 3}
   puddleShader: {fileID: 4800000, guid: 01a33153167f42c989e05f91b822abdc, type: 3}
   candyShader: {fileID: 4800000, guid: 8516d7a69675844a7a0b7095af7c46af, type: 3}
+--- !u!1 &4878697362454466437
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 5036772934031602374}
+  - component: {fileID: 5546619911179580561}
+  m_Layer: 0
+  m_Name: LightsOut
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &5036772934031602374
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4878697362454466437}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 2709384245869679315}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &5546619911179580561
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4878697362454466437}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: aa721ed7102fa1c40ba46ea9f0c959cf, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: NightPatrol::NightPatrol.Run.LightsOut
+  journalRule: 1
+  stepSeconds: 0.2
+  maxSeconds: 2.6
+  fallbackOffset: {x: -0.75, y: 1.2, z: -0.01}
+  carLightColor: {r: 1, g: 0.93, b: 0.82, a: 1}
+  carLightIntensity: 1.4
+  carLightRange: 4
+  switchClip: {fileID: 8300000, guid: 4ffaf7d3204753e459ef0acd21006de5, type: 3}
+  switchVolume: 0.8
+  zoneClip: {fileID: 8300000, guid: 65816269236a8ab46ac74eb70c5e4be9, type: 3}
+  zoneVolume: 0.5
+  zoneFullDistance: 3
+  zoneSilentDistance: 45
 --- !u!1 &6412915007892628368
 GameObject:
   m_ObjectHideFlags: 0
@@ -103,6 +160,7 @@ Transform:
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 3097952082538487417}
+  - {fileID: 5036772934031602374}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &9063062729092358403
