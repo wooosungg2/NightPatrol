@@ -37,11 +37,16 @@ namespace NightPatrol.Demo
     /// </summary>
     public static class DemoPlan
     {
+        /// <summary>5층에서 올려 둘 524호 블라인드 (창 다섯 중 가운데, 표 7번 줄 "{room} 블라인드 내리기")</summary>
+        public const string Floor5Blind = "R24.Blind.03";
+
         /// <summary>층별 기본 시나리오</summary>
         public static DemoFloor[] Default() => new[]
         {
-            // 5층: 이상현상 없음. 엘리베이터 바로 옆 동쪽 계단실 방화문 + 동쪽 남자 화장실 문
-            Floor(5, Array.Empty<string>(), Task(1, "StairE.Door.*"), Task(10, "WCME.Door.*")),
+            // 5층: 이상현상 없음. 엘리베이터 바로 옆 동쪽 계단실 방화문 + 북쪽 날개 524호 블라인드(창 다섯 중 가운데).
+            // 12/03 사용자: 화장실 문 대신 524호까지 다녀오며 맵 전체를 한 번 보여 준다 (엘리베이터에서 약 80m).
+            // 524호 문은 잠겨 있어 E로 열고 들어가고, 나올 때 닫고 잠가야 엘리베이터 판정에 "미처리"가 남지 않는다
+            Floor(5, Array.Empty<string>(), Task(1, "StairE.Door.*"), Task(7, Floor5Blind)),
             // 4층: 홀 북쪽 자판기 → 그 옆 쓰레기통 글러브 → 북쪽 날개 527호(게임에서 427호) 강의실 꾸밈 → 동쪽 끝 창밖 브로콜리. 엘리베이터 동쪽 517호(교수실) 문.
             // 12/02 사용자: 일지에 "427호 강의실 확인"을 적어 불빛이 새는 문 = 이상현상이 있는 방을 한 번 보여 준다 (2층 204호는 일지 없이 스스로 알아챔).
             // 강의실 이상현상은 03·04·27·28호에만 있음 (처음 말한 425호에는 없어서 사용자가 27호로 정함). 2층 504호와 다른 방

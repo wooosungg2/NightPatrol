@@ -107,6 +107,19 @@ namespace NightPatrol.Tests
                 CollectionAssert.IsEmpty(DemoPlan.Find(plan, floor).roomChecks);
         }
 
+        // 12/03 사용자: 5층은 화장실 문 대신 북쪽 날개 524호까지 가서 블라인드를 내린다 — 이상현상이 없는 층에서 맵 전체를 한 번 보여 줌
+        [Test]
+        public void DefaultPlan_Floor5WalksTo524_ToLowerTheMiddleBlind()
+        {
+            var floor5 = DemoPlan.Find(DemoPlan.Default(), 5);
+            CollectionAssert.AreEqual(new[] { 1, 7 }, floor5.tasks.Select(t => t.row).ToArray(), "방화문, 524호 블라인드");
+            CollectionAssert.AreEqual(new[] { "StairE.Door.*", "R24.Blind.03" }, floor5.tasks.Select(t => t.target).ToArray());
+            var table = AssetDatabase.LoadAssetAtPath<TaskTable>(TaskTablePath);
+            Assert.AreEqual("524호 블라인드 내리기", table.LabelFor(table.Entries[6], DemoPlan.Floor5Blind, 5), "일지 문구");
+            // 씬에 그 블라인드가 있고 규정상 내려 있어야 정상 (점검 사항으로 뽑히면 올라가 있음)
+            StringAssert.IsMatch(@"  Id: R24\.Blind\.03\r?\n  roomLabel: 524\r?\n  normalDown: 1", File.ReadAllText(Floor5Scene));
+        }
+
         [Test]
         public void RoomCheckText_UsesTheRoomNumberShownOnThatFloor()
         {
