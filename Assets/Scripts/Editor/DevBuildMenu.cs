@@ -8,9 +8,11 @@ using System.Text;
 using NightPatrol.Debugging;
 using NightPatrol.Demo;
 using UnityEditor;
+using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using Debug = UnityEngine.Debug;
 
 namespace NightPatrol.Editor
@@ -321,6 +323,38 @@ namespace NightPatrol.Editor
             catch (Exception)
             {
                 return 0;
+            }
+        }
+    }
+
+    [BuildCallbackVersion(1)]
+    internal sealed class FloorTextureBuildProcessor : IProcessSceneWithReport
+    {
+        // Unity 6.4는 순서 0에서 정적 메시를 결합한다. TextureTiler는 실행 시 원본 Cube에 타일 반복을 적용한다.
+        public int callbackOrder => -1;
+
+        public void OnProcessScene(Scene scene, BuildReport report)
+        {
+            if (report == null) return;
+            foreach (var root in scene.GetRootGameObjects())
+                foreach (var floor in root.GetComponentsInChildren<FloorGenerator>(true))
+                    PreserveFloorCubes(floor);
+        }
+
+        private static void PreserveFloorCubes(FloorGenerator floor)
+        {
+            if (!floor.TryGetComponent<TextureTiler>(out var tiler) || !tiler.enabled) return;
+            foreach (var renderer in floor.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                var material = renderer.sharedMaterial;
+                if (material == null || (material != floor.corridorFloorMaterial && material != floor.recessFloorMaterial
+                    && material != floor.shellFloorMaterial)) continue;
+                if (!renderer.TryGetComponent<MeshFilter>(out var filter) || filter.sharedMesh == null
+                    || filter.sharedMesh.name != "Cube") continue;
+
+                var flags = GameObjectUtility.GetStaticEditorFlags(renderer.gameObject);
+                if ((flags & StaticEditorFlags.BatchingStatic) != 0)
+                    GameObjectUtility.SetStaticEditorFlags(renderer.gameObject, flags & ~StaticEditorFlags.BatchingStatic);
             }
         }
     }
