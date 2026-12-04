@@ -76,7 +76,13 @@ namespace NightPatrol.Phone
         [SerializeField] private Vector3 cameraPosition = new Vector3(0f, 0f, 0.14f);
         [SerializeField] private Vector3 cameraEuler = new Vector3(0f, 0f, 90f);
         [SerializeField, Min(0.01f)] private float cameraTransitionSeconds = 0.25f;
+        [Tooltip("엔딩 연출에서 화면 가운데로 크게 들 때 자리·각도 (카메라 기준). 시각이 바뀌는 게 잘 보이게 (12/04 사용자)")]
+        [SerializeField] private Vector3 centerPosition = new Vector3(0f, -0.01f, 0.19f);
+        [SerializeField] private Vector3 centerEuler = new Vector3(0f, 0f, 0f);
+        [SerializeField, Min(0.01f)] private float centerTransitionSeconds = 0.35f;
         private float cameraProgress;
+        private float centerProgress;
+        private bool centered;               // 연출용으로 가운데에 들었는지 (넣으면 풀림)
         private float progress;              // 자세 (0 = 넣음, 1 = 듦)
         private bool inHand;                 // 손에 들고 있는지 (울릴 때는 손일 수도 주머니일 수도)
         private bool menuWasOpen;            // 지난 프레임에 메뉴가 열려 있었는지
@@ -278,9 +284,13 @@ namespace NightPatrol.Phone
         /// 연출용으로 꺼낸다 (1층 엔딩에서 휴대폰을 본다): 조작이 잠겨 막혀 있어도 꺼낸다. 통화 중이면 무시.
         /// 입력은 그대로 막혀 있어서 플레이어가 앱을 바꾸거나 넣을 수는 없다
         /// </summary>
-        public void TakeOutForCutscene()
+        public void TakeOutForCutscene() => TakeOutForCutscene(false);
+
+        /// <summary>연출용으로 꺼낸다. center면 손 자리 대신 화면 가운데로 크게 든다 (1층 엔딩에서 시각을 보여 줄 때)</summary>
+        public void TakeOutForCutscene(bool center)
         {
             if (inHand || State == PhoneState.Talking) return;
+            centered = center;
             if (journal != null && journal.IsRaised) journal.SetRaised(false);
             inHand = true;
             takenOutFrame = Time.frameCount;
@@ -298,6 +308,7 @@ namespace NightPatrol.Phone
             }
             if (!inHand) return;
             inHand = false;
+            centered = false;
             SetState(State == PhoneState.Held ? PhoneState.Stowed : State);
         }
 
@@ -574,8 +585,15 @@ namespace NightPatrol.Phone
             cameraProgress = JournalHolder.Step(cameraProgress, aiming, Time.unscaledDeltaTime, cameraTransitionSeconds);
             float cameraEase = Mathf.SmoothStep(0f, 1f, cameraProgress);
             float eased = Mathf.SmoothStep(0f, 1f, progress);
-            var position = Vector3.Lerp(heldPosition, cameraPosition, cameraEase);
-            var rotation = Quaternion.Slerp(Quaternion.Euler(heldEuler), Quaternion.Euler(cameraEuler), cameraEase);
+            // 연출용 가운데 자세: 꺼낼 때 바로 가운데로 (넣을 때는 내려가는 동안 가운데에서 그대로 내려감)
+            if (centered && inHand) centerProgress = progress <= 0.01f ? 1f : JournalHolder.Step(centerProgress, true, Time.unscaledDeltaTime, centerTransitionSeconds);
+            else if (inHand) centerProgress = JournalHolder.Step(centerProgress, false, Time.unscaledDeltaTime, centerTransitionSeconds);
+            else if (progress <= 0.01f) centerProgress = 0f;
+            float centerEase = Mathf.SmoothStep(0f, 1f, centerProgress);
+            var hand = Vector3.Lerp(heldPosition, centerPosition, centerEase);
+            var handRotation = Quaternion.Slerp(Quaternion.Euler(heldEuler), Quaternion.Euler(centerEuler), centerEase);
+            var position = Vector3.Lerp(hand, cameraPosition, cameraEase);
+            var rotation = Quaternion.Slerp(handRotation, Quaternion.Euler(cameraEuler), cameraEase);
             transform.localPosition = Vector3.Lerp(stowedPosition, position, eased);
             transform.localRotation = Quaternion.Slerp(Quaternion.Euler(stowedEuler), rotation, eased);
         }
