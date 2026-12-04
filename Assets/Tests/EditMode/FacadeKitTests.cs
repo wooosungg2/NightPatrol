@@ -133,6 +133,62 @@ namespace NightPatrol.Tests
             Assert.AreEqual(5.25f, open[0].to, 1e-3f);
         }
 
+        // 12/03 00_23i: 동쪽 계단 창은 바닥 1.7m 아래(중간참)부터 천장까지 → 바로 아래층 외벽은 그 창 앞만 창 아래 틀까지 비우고,
+        // 처마는 창 위 틀 위로. 바닥 위에만 있는 창·옆 면 창·실내 쪽 창은 안 자르고, 선은 빈틈·겹침 없이 한 번씩
+        [Test]
+        public void SplitAtStairWindows_CutsOnlyInFrontOfTheWindow_AndCoversTheRunOnce()
+        {
+            var north = new FacadeRun { AlongX = true, Line = 12.5f, From = 0f, To = 20f, Outward = 1 };
+            var east = new Bounds(new Vector3(10f, 0.65f, 12.42f), new Vector3(3.84f, 4.7f, 0.02f));   // 씬 값: x 8.08~11.92, y -1.7~3.0
+
+            var below = FacadeKit.SplitAtStairWindows(north, new[] { east }, 0f, below: true).ToList();
+            AssertCoversOnce(north, below);
+            Assert.AreEqual(3, below.Count);
+            Assert.AreEqual(8.02f, below[1].run.From, 1e-3f, "창틀 6cm 바깥부터");
+            Assert.AreEqual(11.98f, below[1].run.To, 1e-3f);
+            Assert.AreEqual(-1.76f, below[1].limit, 1e-3f, "창 앞은 창 아래 틀까지만");
+            Assert.AreEqual(0f, below[0].limit, 1e-4f, "나머지는 바닥까지");
+            Assert.AreEqual(0f, below[2].limit, 1e-4f);
+
+            var eave = FacadeKit.SplitAtStairWindows(north, new[] { east }, 3.02f, below: false).ToList();
+            AssertCoversOnce(north, eave);
+            Assert.AreEqual(3.06f, eave[1].limit, 1e-3f, "처마는 창 위 틀 위로");
+            Assert.AreEqual(3.02f, eave[0].limit, 1e-4f);
+
+            var west = new Bounds(new Vector3(1.43f, 2.675f, 12.42f), new Vector3(1.3f, 1.55f, 0.02f));   // 서쪽 계단 창: y 1.9~3.45
+            var side = new Bounds(new Vector3(20.4f, 0f, 5f), new Vector3(0.02f, 4f, 2f));   // 동쪽 면 창 (이 선과 직각)
+            var inside = new Bounds(new Vector3(5f, 0f, 8f), new Vector3(2f, 4f, 0.02f));   // 벽에서 4.5m 안쪽
+            var whole = FacadeKit.SplitAtStairWindows(north, new[] { west, side, inside }, 0f, below: true).Single();
+            Assert.AreEqual(0f, whole.limit, 1e-4f, "바닥 아래로 안 내려오는 창은 아래층을 안 자름");
+            Assert.AreEqual(0f, whole.run.From, 1e-4f);
+            Assert.AreEqual(20f, whole.run.To, 1e-4f);
+            var westEave = FacadeKit.SplitAtStairWindows(north, new[] { west }, 3.02f, below: false).ToList();
+            AssertCoversOnce(north, westEave);
+            Assert.AreEqual(3.51f, westEave.Single(p => p.run.From <= 1.43f && p.run.To >= 1.43f).limit, 1e-3f, "서쪽 창 위 틀(3.45m) 위로");
+            Assert.AreEqual(north.Line, FacadeKit.SplitAtStairWindows(north, null, 0f, below: true).Single().run.Line, "창 목록이 없으면 그대로");
+
+            var a = new Bounds(new Vector3(6f, 0f, 12.42f), new Vector3(4f, 4f, 0.02f));     // x 4~8, 아래 -2
+            var b = new Bounds(new Vector3(8f, 0.5f, 12.42f), new Vector3(4f, 4f, 0.02f));   // x 6~10, 아래 -1.5
+            var both = FacadeKit.SplitAtStairWindows(north, new[] { a, b }, 0f, below: true).ToList();
+            AssertCoversOnce(north, both);
+            Assert.AreEqual(-2.06f, both.Single(p => p.run.From <= 7f && p.run.To >= 7f).limit, 1e-3f, "겹친 곳은 더 낮게 내려온 창에 맞춤");
+            Assert.AreEqual(-1.56f, both.Single(p => p.run.From <= 9f && p.run.To >= 9f).limit, 1e-3f);
+        }
+
+        private static void AssertCoversOnce(FacadeRun edge, List<(FacadeRun run, float limit)> parts)
+        {
+            float cursor = edge.From;
+            foreach (var (run, _) in parts)
+            {
+                Assert.AreEqual(cursor, run.From, 1e-4f, "앞 조각 끝에서 이어짐 (빈틈·겹침 없음)");
+                Assert.Greater(run.To, run.From);
+                Assert.AreEqual(edge.Line, run.Line, "선 위치·방향은 그대로");
+                Assert.AreEqual(edge.Outward, run.Outward);
+                cursor = run.To;
+            }
+            Assert.AreEqual(edge.To, cursor, 1e-4f, "선 끝까지");
+        }
+
         // 12/03 맞은편 건물 기둥·받침: 생성기 재질(Tiling = 1m당 반복)을 그대로 쓰려면 UV가 미터
         [Test]
         public void CombineBoxesMeters_UsesMetres_AndFacesOut()

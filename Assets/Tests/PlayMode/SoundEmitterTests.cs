@@ -158,6 +158,32 @@ namespace NightPatrol.Tests
             Assert.AreEqual(2, emitter.PlayCount);
         }
 
+        // 12/04: HUD(화면 캔버스, 자리가 화면 좌표라 플레이어에서 수백 m)에 붙은 엘리베이터 소리가 3D라 안 들렸음 → Play 2D면 방향·거리 없이
+        [UnityTest]
+        public IEnumerator Play2D_HasNoDirectionOrDistance()
+        {
+            yield return null;
+            var emitter = Make(Cue("도착", 0f, Clip("a")));
+            typeof(SoundEmitter).GetField("play2D", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(emitter, true);
+            emitter.Play("도착");
+            var source = emitter.GetComponent<AudioSource>();
+            Assert.IsNotNull(source);
+            Assert.AreEqual(0f, source.spatialBlend, "2D: 어디서나 같은 크기");
+            Assert.AreEqual(1, emitter.PlayCount);
+        }
+
+        // 프리팹에는 순간이 숫자로 저장된다 (Player HUD의 엘리베이터 소리 1~5). 중간에 끼워 넣으면 다른 순간에 울리므로 뒤에만 덧붙일 것
+        [Test]
+        public void Moments_KeepTheirSavedNumbers()
+        {
+            Assert.AreEqual(0, (int)SoundEmitter.Moment.None);
+            Assert.AreEqual(1, (int)SoundEmitter.Moment.DescendStarted);
+            Assert.AreEqual(2, (int)SoundEmitter.Moment.Arrived);
+            Assert.AreEqual(3, (int)SoundEmitter.Moment.DoorsClosing);
+            Assert.AreEqual(4, (int)SoundEmitter.Moment.RideStarted);
+            Assert.AreEqual(5, (int)SoundEmitter.Moment.DoorsOpening);
+        }
+
         [UnityTest]
         public IEnumerator Sources_Are3D_OnePerCue()
         {

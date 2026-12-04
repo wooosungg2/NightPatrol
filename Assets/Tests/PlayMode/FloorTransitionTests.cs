@@ -281,7 +281,7 @@ namespace NightPatrol.Tests
             }
         }
 
-        // 12/03 엔딩: 퇴근하면 휴대폰을 두 번 본다 — "05:42 · 1층" → 넣었다가 → "00:00 · 5층" → 엘리베이터 도착 소리 → 어두워짐 → 처음으로
+        // 12/03 엔딩: 퇴근하면 휴대폰을 두 번 본다 — "05:32 · 1층"(12/04부터 1층 근무 시각) → 넣었다가 → "00:00 · 5층" → 엘리베이터 도착 소리 → 어두워짐 → 처음으로
         [UnityTest]
         public IEnumerator EndShift_WithAPhone_ShowsTwoTimes_ThenTheArrivalChime_ThenRestarts()
         {
@@ -312,9 +312,9 @@ namespace NightPatrol.Tests
                 transition.EndShift();
                 Assert.IsTrue(movement.IsBlocked, "조작은 잠긴 채");
                 float until = Time.realtimeSinceStartup + 5f;
-                while (!(holder.IsInHand && screen.ClockOverride == 342) && Time.realtimeSinceStartup < until) yield return null;
+                while (!(holder.IsInHand && screen.ClockOverride == 332) && Time.realtimeSinceStartup < until) yield return null;
                 Assert.IsTrue(holder.IsInHand, "조작이 잠겨 있어도 연출로 꺼냄");
-                Assert.AreEqual(5 * 60 + 42, screen.ClockMinutes, "05:42");
+                Assert.AreEqual(5 * 60 + 32, screen.ClockMinutes, "05:32 (1층 근무 시각, 흐른 시각이 그보다 이름)");
                 Assert.AreEqual(1, screen.FloorOverride, "1층");
                 Assert.IsTrue(transition.IsPhoneEnding);
                 while (screen.ClockOverride != 0 && Time.realtimeSinceStartup < until) yield return null;
@@ -331,7 +331,278 @@ namespace NightPatrol.Tests
             }
         }
 
-        // 12/03 엘리베이터 소리: 하행 소리가 도착보다 길면 도착할 때 줄여 끄고 도착 소리 (이 HUD의 SoundEmitter, 순간에 저절로)
+        // 12/04 사용자 "엔딩 때 시간이 05:32보다 크면 플레이 시간 기준": 오래 걸렸으면 정문 밖 휴대폰도 그 시각
+        [UnityTest]
+        public IEnumerator EndShift_AfterALongShift_ShowsThePlayClock()
+        {
+            cam.gameObject.AddComponent<Camera>().enabled = false;
+            var phoneObject = new GameObject("Phone");
+            phoneObject.transform.SetParent(cam, false);
+            phoneObject.SetActive(false);
+            var holder = phoneObject.AddComponent<PhoneHolder>();
+            var screen = phoneObject.AddComponent<PhoneScreen>();
+            phoneObject.SetActive(true);
+            SetField(transition, "phonePauseSeconds", 0f);
+            SetField(transition, "phoneLookSeconds", 0.2f);
+            SetField(transition, "phoneAwaySeconds", 0.1f);
+            SetField(transition, "chimeSeconds", 0f);
+            SetField(transition, "blackSeconds", 0f);
+            yield return null;
+            run.JumpBy(4);   // 1층 도착 = 클리어 (근무 시간은 여기서 멈춤)
+            typeof(PatrolRun).GetField("<PlaySeconds>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(run, 780f);   // 13분 걸림
+            Assert.AreEqual("06:10", PatrolRun.ClockText(run.ClockMinutes), "13분 × 10 = 130분 + 내려온 4개 층 240분");
+            int restarts = 0;
+            GameRestart.Override = _ => restarts++;
+            try
+            {
+                transition.EndShift();
+                float until = Time.realtimeSinceStartup + 5f;
+                while (!(holder.IsInHand && screen.ClockOverride.HasValue && screen.ClockOverride != 0) && Time.realtimeSinceStartup < until) yield return null;
+                Assert.AreEqual(6 * 60 + 10, screen.ClockOverride, "05:32보다 늦으면 플레이 시간 기준");
+                Assert.AreEqual(1, screen.FloorOverride, "1층");
+                while (restarts == 0 && Time.realtimeSinceStartup < until) yield return null;
+                Assert.AreEqual(1, restarts);
+            }
+            finally
+            {
+                GameRestart.Override = null;
+            }
+        }
+
+        // 엔딩 바깥: 정문 문틀(송지우님 GroundExit, 로컬 +Z = 바깥)과 생성기처럼 문 앞 포장만 걷게 막는 보이지 않는 경계 Outside_Bounds (Far·L·R)
+        private GroundExit MakeExit(Vector3 position, out Collider far, out Collider side)
+        {
+            var frame = New("Exit_N_Outer");
+            frame.transform.position = position;
+            var bounds = new GameObject("Outside_Bounds").transform;
+            bounds.SetParent(frame.transform, false);
+            far = Invisible(bounds, "Far", new Vector3(0f, 1.5f, 3.4f), new Vector3(6f, 3f, 0.2f));
+            side = Invisible(bounds, "L", new Vector3(-2.2f, 1.5f, 2f), new Vector3(0.2f, 3f, 3f));
+            Invisible(bounds, "R", new Vector3(2.2f, 1.5f, 2f), new Vector3(0.2f, 3f, 3f));
+            var exit = frame.AddComponent<GroundExit>();
+            exit.Setup(1.4f, 2f, far);
+            return exit;
+        }
+
+        private static Collider Invisible(Transform parent, string name, Vector3 local, Vector3 size)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = local;
+            var box = go.AddComponent<BoxCollider>();
+            box.size = size;
+            return box;
+        }
+
+        // 카메라 아래 휴대폰 (홈 화면의 큰 시계·층)
+        private PhoneHolder MakePhone(out PhoneScreen screen)
+        {
+            cam.gameObject.AddComponent<Camera>().enabled = false;
+            var phoneObject = new GameObject("Phone");
+            phoneObject.transform.SetParent(cam, false);
+            phoneObject.SetActive(false);
+            var holder = phoneObject.AddComponent<PhoneHolder>();
+            screen = phoneObject.AddComponent<PhoneScreen>();
+            phoneObject.SetActive(true);
+            return holder;
+        }
+
+        // 빠른 엔딩: 걸음마다 바로 어두워지고(걸음 소리를 못 세면 걸은 만큼 바로) 저절로는 어두워지지 않음
+        private void UseStrollEnding(float darkenMeters, float turnWaitSeconds)
+        {
+            SetField(transition, "phonePauseSeconds", 0f);
+            SetField(transition, "phoneLookSeconds", 0.2f);
+            SetField(transition, "chimeSeconds", 0f);
+            SetField(transition, "blackSeconds", 0f);
+            SetField(transition, "darkenMeters", darkenMeters);
+            SetField(transition, "stepFadeSeconds", 0f);
+            SetField(transition, "idleSeconds", 0f);
+            SetField(transition, "turnWaitSeconds", turnWaitSeconds);
+            SetField(transition, "lightUpSeconds", 0.2f);
+            SetField(transition, "litSeconds", 0f);
+        }
+
+        // 12/04 사용자: 나가자마자 휴대폰으로 시간(05:42) 확인 → 직접 걸으며 한 걸음마다 어두워짐(새벽 → 밤) → 다 어두워진 뒤 뒤돌면 창에 불이 켜짐 → 00:00.
+        // 광장 바닥엔 충돌체가 없어 보이지 않는 바닥·벽을 깔고 정문 밖 경계를 연다. 걷는 동안 이동·시점만 풀림 (E·일지·휴대폰은 잠김)
+        [UnityTest]
+        public IEnumerator EndShift_WithBuildingWindows_WalkingOutDarkensIt_TurningBackLightsTheWindows()
+        {
+            var holder = MakePhone(out var screen);
+            created.Add(EndingWindowsTests.Building(out var winLit));   // 북쪽 외벽 z 10, 바깥 +Z
+            var windows = New("EndingWindows").AddComponent<NightPatrol.Exterior.EndingWindows>();   // 클리어 때 스스로 준비
+            MakeExit(new Vector3(4.5f, 0f, 10f), out var far, out var side);
+            var body = movement.transform;
+            movement.Teleport(new Vector3(4.5f, 0f, 12.6f), Quaternion.identity);   // 엔딩 보행이 끝난 자리 (정문 밖, 광장 쪽 +Z를 봄)
+            UseStrollEnding(4f, 30f);
+            var sky = RenderSettings.skybox;
+            var ambient = RenderSettings.ambientLight;
+            yield return null;
+            run.JumpBy(4);   // 1층 도착 = 클리어
+            Assert.IsTrue(windows.Ready, "클리어 때 창 자리를 찾음");
+            Assert.IsFalse(winLit.enabled, "건물이 다 어두움");
+            int restarts = 0;
+            GameRestart.Override = _ => restarts++;
+            try
+            {
+                transition.EndShift();
+                float until = Time.realtimeSinceStartup + 8f;
+                while (!(holder.IsInHand && screen.ClockOverride == 332) && Time.realtimeSinceStartup < until) yield return null;
+                Assert.AreEqual(5 * 60 + 32, screen.ClockOverride, "나가자마자 05:32");
+                Assert.IsTrue(movement.IsBlocked, "휴대폰을 보는 동안은 멈춤");
+                Assert.IsFalse(transition.IsStrolling);
+                Assert.IsFalse(windows.IsMisted, "아직 새벽 그대로");
+
+                while (!transition.IsStrolling && Time.realtimeSinceStartup < until) yield return null;
+                Assert.IsTrue(transition.IsStrolling, "휴대폰을 넣으면 다시 걸을 수 있음");
+                Assert.IsFalse(holder.IsInHand);
+                Assert.IsFalse(movement.IsBlocked, "직접 걸음");
+                Assert.IsFalse(look.IsBlocked, "직접 둘러봄");
+                Assert.IsTrue(journal.IsBlocked, "일지는 잠긴 채");
+                Assert.IsTrue(transition.IsBusy, "퇴근 연출 중 (엘리베이터·메뉴는 안 열림)");
+                Assert.IsFalse(far.enabled, "문 앞 포장만 걷게 막던 경계를 엶");
+                Assert.IsFalse(side.enabled);
+                Assert.IsTrue(Physics.Raycast(new Vector3(4.5f, 1f, 30f), Vector3.down, out var hit, 3f), "광장에 보이지 않는 바닥");
+                Assert.AreEqual(0f, hit.point.y, 0.01f, "서 있던 높이");
+                Assert.AreEqual("EndingPlaza (runtime)", hit.collider.transform.parent.name);
+                Assert.IsTrue(Physics.Raycast(new Vector3(4.5f, 1.5f, 12.6f), Vector3.back, out hit, 5f), "정문 쪽 뒤는 막힘");
+                Assert.AreEqual("Back", hit.collider.name);
+                Assert.IsTrue(windows.IsMisted, "밤 안개로 바뀌기 시작");
+                Assert.AreEqual(0f, transition.StrollDarkness, "아직 새벽");
+
+                movement.Teleport(new Vector3(4.5f, 0f, 14.6f), Quaternion.identity);   // 광장 쪽으로 2m (Darken Meters 4의 반)
+                yield return null;
+                yield return null;
+                Assert.AreEqual(0.5f, transition.StrollDarkness, 0.01f, "걸은 만큼 어두워짐");
+                Assert.AreEqual(0.5f, windows.Darkness, 0.01f);
+                Assert.IsFalse(windows.IsMidnight);
+
+                movement.Teleport(new Vector3(4.5f, 0f, 12.6f), Quaternion.identity);   // 정문 쪽으로 돌아와도
+                yield return null;
+                yield return null;
+                Assert.AreEqual(0.5f, transition.StrollDarkness, 0.01f, "다시 밝아지지 않음");
+
+                movement.Teleport(new Vector3(4.5f, 0f, 18f), Quaternion.identity);   // Darken Meters보다 멀리, 여전히 광장 쪽을 봄
+                for (int i = 0; i < 6; i++) yield return null;
+                Assert.AreEqual(1f, transition.StrollDarkness, "다 어두워짐");
+                Assert.IsTrue(windows.IsMidnight, "밤");
+                Assert.IsTrue(transition.IsStrolling, "뒤돌 때까지 기다림");
+                Assert.AreEqual(0, windows.LitCount, "등지고 있는 동안은 불이 안 켜짐");
+
+                movement.Teleport(new Vector3(4.5f, 0f, 18f), Quaternion.LookRotation(Vector3.back));   // 뒤돌아 건물을 봄
+                while (windows.LitCount == 0 && Time.realtimeSinceStartup < until) yield return null;
+                Assert.Greater(windows.LitCount, 0, "뒤돌면 위층부터 불이 켜짐");
+                Assert.Less(windows.LitCount, windows.WindowCount, "한 번에 다 켜지지 않음");
+                Assert.IsFalse(transition.IsStrolling);
+                Assert.IsTrue(movement.IsBlocked, "불이 켜지는 동안 멈춰 섬");
+                Assert.IsFalse(look.IsBlocked, "둘러보기는 그대로");
+
+                while (screen.ClockOverride != 0 && Time.realtimeSinceStartup < until) yield return null;
+                Assert.AreEqual(0, screen.ClockOverride, "00:00");
+                Assert.AreEqual(5, screen.FloorOverride, "5층");
+                Assert.AreEqual(windows.WindowCount, windows.LitCount, "창에 불이 다 켜짐");
+                Assert.IsTrue(movement.IsBlocked);
+                Assert.IsTrue(look.IsBlocked, "휴대폰을 볼 때는 다시 잠김");
+                while (restarts == 0 && Time.realtimeSinceStartup < until) yield return null;
+                Assert.AreEqual(1, restarts, "처음으로 돌아감");
+                Assert.That(Vector3.Distance(new Vector3(4.5f, 0f, 18f), body.position), Is.LessThan(0.01f), "연출이 몸을 옮기지 않음");
+
+                Object.DestroyImmediate(transition.gameObject);
+                Assert.IsTrue(far.enabled, "없어지면 정문 밖 경계를 되돌림");
+                Assert.IsTrue(side.enabled);
+            }
+            finally
+            {
+                GameRestart.Override = null;
+                RenderSettings.skybox = sky;
+                RenderSettings.ambientLight = ambient;
+            }
+        }
+
+        // 다 어두워진 뒤 Turn Wait 동안 뒤돌지 않아도 등 뒤에서 불이 켜지고 휴대폰(00:00)으로 이어짐 (시연이 멈추지 않게). 시점을 저절로 돌리지 않음
+        [UnityTest]
+        public IEnumerator EndShift_Stroll_NotTurningBack_StillLightsTheWindows_AndEnds()
+        {
+            MakePhone(out var screen);
+            created.Add(EndingWindowsTests.Building(out _));
+            var windows = New("EndingWindows").AddComponent<NightPatrol.Exterior.EndingWindows>();
+            MakeExit(new Vector3(4.5f, 0f, 10f), out _, out _);
+            var body = movement.transform;
+            movement.Teleport(new Vector3(4.5f, 0f, 12.6f), Quaternion.identity);
+            UseStrollEnding(4f, 0.3f);
+            var sky = RenderSettings.skybox;
+            var ambient = RenderSettings.ambientLight;
+            yield return null;
+            run.JumpBy(4);
+            int restarts = 0;
+            GameRestart.Override = _ => restarts++;
+            try
+            {
+                transition.EndShift();
+                float until = Time.realtimeSinceStartup + 8f;
+                while (!transition.IsStrolling && Time.realtimeSinceStartup < until) yield return null;
+                Assert.IsTrue(transition.IsStrolling);
+                movement.Teleport(new Vector3(4.5f, 0f, 20f), Quaternion.identity);   // 다 어두워질 만큼 걷고 광장 쪽만 봄
+                while (windows.LitCount == 0 && Time.realtimeSinceStartup < until) yield return null;
+                Assert.Greater(windows.LitCount, 0, "뒤돌지 않아도 불이 켜짐");
+                Assert.IsTrue(windows.IsMidnight);
+                Assert.That(Vector3.Angle(Vector3.forward, body.forward), Is.LessThan(0.01f), "시점을 저절로 돌리지 않음");
+                while (restarts == 0 && Time.realtimeSinceStartup < until) yield return null;
+                Assert.AreEqual(0, screen.ClockOverride, "00:00");
+                Assert.AreEqual(1, restarts, "처음으로 돌아감");
+            }
+            finally
+            {
+                GameRestart.Override = null;
+                RenderSettings.skybox = sky;
+                RenderSettings.ambientLight = ambient;
+            }
+        }
+
+        // 엔딩 보행 없이 1층 엘리베이터로 퇴근한 때처럼 건물 안이면 바깥 장면 없이 그 자리에서 휴대폰만 두 번 (정문 밖 보이지 않는 벽에 갇히지 않게)
+        [UnityTest]
+        public IEnumerator EndShift_FromInsideTheBuilding_OnlyLooksAtThePhoneTwice()
+        {
+            MakePhone(out var screen);
+            created.Add(EndingWindowsTests.Building(out _));
+            var windows = New("EndingWindows").AddComponent<NightPatrol.Exterior.EndingWindows>();
+            var exit = MakeExit(new Vector3(4.5f, 0f, 10f), out var far, out _);
+            movement.Teleport(new Vector3(4.5f, 0f, 4f), Quaternion.identity);   // 정문 안쪽 6m (엘리베이터 쪽)
+            UseStrollEnding(4f, 30f);
+            SetField(transition, "phoneAwaySeconds", 0.1f);
+            Assert.IsFalse(FloorTransition.StandsOutside(exit, movement.transform.position));
+            Assert.IsTrue(FloorTransition.StandsOutside(exit, new Vector3(4.5f, 0f, 12.6f)), "아케이드 밑 (엔딩 보행이 끝나는 자리)");
+            Assert.IsFalse(FloorTransition.StandsOutside(exit, new Vector3(4.5f, 0f, 10.3f)), "문틀에 붙어 선 자리는 아님");
+            Assert.IsFalse(FloorTransition.StandsOutside(null, new Vector3(4.5f, 0f, 12.6f)), "정문이 없으면 아님");
+            yield return null;
+            run.JumpBy(4);
+            Assert.IsTrue(windows.Ready);
+            int restarts = 0;
+            GameRestart.Override = _ => restarts++;
+            try
+            {
+                transition.EndShift();
+                float until = Time.realtimeSinceStartup + 8f;
+                bool strolled = false;
+                while (restarts == 0 && Time.realtimeSinceStartup < until)
+                {
+                    strolled |= transition.IsStrolling || !movement.IsBlocked;
+                    yield return null;
+                }
+                Assert.AreEqual(1, restarts, "처음으로 돌아감");
+                Assert.AreEqual(0, screen.ClockOverride, "00:00까지 봄");
+                Assert.IsFalse(strolled, "걷게 하지 않음");
+                Assert.IsFalse(windows.IsMisted, "바깥 장면 없음");
+                Assert.AreEqual(0, windows.LitCount);
+                Assert.IsTrue(far.enabled, "정문 밖 경계는 그대로");
+            }
+            finally
+            {
+                GameRestart.Override = null;
+            }
+        }
+
+        // 12/03 엘리베이터 소리: 하행 시작 순간에 건 소리가 도착보다 길면 도착할 때 줄여 끄고 도착 소리 (이 HUD의 SoundEmitter, 순간에 저절로).
+        // 12/04부터 프리팹의 "하행" 묶음은 출발 순간 (아래 테스트) — 하행 시작 순간도 그대로 줄여 끔
         [UnityTest]
         public IEnumerator ElevatorSounds_DescendFadesOut_WhenTheArrivalChimes()
         {
@@ -358,6 +629,121 @@ namespace NightPatrol.Tests
             var sources = go.GetComponents<AudioSource>();
             Assert.IsFalse(sources[0].isPlaying, "하행 소리는 도착하면서 꺼짐");
             Assert.AreEqual(1f, sources[0].volume, 1e-4f, "다음 하행을 위해 크기는 되돌려 둠");
+        }
+
+        private static string NameOf(Object o) => o != null ? o.name : "-";
+
+        // 12/04 사용자 "문 닫힐 때 열릴 때 내려갈 때, 도착했을 땐 띵~, 내려갈 땐 덜크덩": Player HUD의 SoundEmitter가 순간에 맞춰 저절로
+        // 문 닫힘 → 다 닫히면 출발(덜크덩, 화면 덜컹과 같은 순간) → 도착(띵) → 문 열림. 출발 소리가 도착보다 길면 도착할 때 줄여 끔
+        [UnityTest]
+        public IEnumerator ElevatorSounds_DoorsClose_RideClunks_Chimes_DoorsOpen_InOrder()
+        {
+            var go = New("ElevatorSounds");
+            go.SetActive(false);
+            var emitter = go.AddComponent<SoundEmitter>();
+            var close = AudioClip.Create("close", 4410, 1, 44100, false);
+            var clunk = AudioClip.Create("clunk", 44100 * 3, 1, 44100, false);
+            var ding = AudioClip.Create("ding", 4410, 1, 44100, false);
+            var open = AudioClip.Create("open", 4410, 1, 44100, false);
+            SetField(emitter, "cues", new[]
+            {
+                new SoundEmitter.Cue { name = FloorTransition.DoorCloseCue, clips = new[] { close }, pitchJitter = 0f, playOn = SoundEmitter.Moment.DoorsClosing },
+                new SoundEmitter.Cue { name = FloorTransition.DescendCue, clips = new[] { clunk }, pitchJitter = 0f, playOn = SoundEmitter.Moment.RideStarted },
+                new SoundEmitter.Cue { name = FloorTransition.ArrivalCue, clips = new[] { ding }, pitchJitter = 0f, playOn = SoundEmitter.Moment.Arrived },
+                new SoundEmitter.Cue { name = FloorTransition.DoorOpenCue, clips = new[] { open }, pitchJitter = 0f, playOn = SoundEmitter.Moment.DoorsOpening },
+            });
+            go.SetActive(true);   // OnEnable에서 먼저 구독 → 아래 기록 때 LastClip이 그 순간에 방금 낸 소리
+            var heard = new List<string>();
+            transition.DoorsClosing += () => heard.Add("닫힘 " + NameOf(emitter.LastClip));
+            transition.RideStarted += () => heard.Add("출발 " + NameOf(emitter.LastClip));
+            transition.Arrived += _ => heard.Add("도착 " + NameOf(emitter.LastClip));
+            transition.DoorsOpening += () => heard.Add("열림 " + NameOf(emitter.LastClip));
+            yield return null;    // PatrolRun.Start → 5층
+            var doors = MakeDoors(0f);
+            SetField(transition, "rideSeconds", 0.3f);   // 출발 소리가 나는 동안 내려가다 도착
+            try
+            {
+                transition.Descend();
+                yield return WaitUntilIdleFor(5f);
+                CollectionAssert.AreEqual(new[] { "닫힘 close", "출발 clunk", "도착 ding", "열림 open" }, heard);
+                Assert.AreEqual(4, emitter.PlayCount);
+                Assert.IsTrue(doors.IsOpen);
+
+                var sources = (AudioSource[])typeof(SoundEmitter).GetField("sources", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(emitter);
+                float until = Time.realtimeSinceStartup + SoundEmitter.ArrivalFadeSeconds + 0.5f;
+                while (Time.realtimeSinceStartup < until) yield return null;
+                Assert.IsFalse(sources[1].isPlaying, "3초짜리 출발 소리는 도착하면서 줄여 끔");
+                Assert.AreEqual(1f, sources[1].volume, 1e-4f, "다음 하행을 위해 크기는 되돌려 둠");
+            }
+            finally
+            {
+                Object.DestroyImmediate(close);
+                Object.DestroyImmediate(clunk);
+                Object.DestroyImmediate(ding);
+                Object.DestroyImmediate(open);
+            }
+        }
+
+        // 실패면 문만 닫히고 경비석에서 깨어남 — 내려가지 않으니 덜크덩·문 열림 소리 없음
+        [UnityTest]
+        public IEnumerator ElevatorSounds_OnFail_OnlyTheDoorsClose()
+        {
+            yield return null;
+            MakeDoors(0f);
+            New("Lamp").AddComponent<FakePatrolObject>().normal = false;   // 판정 실패
+            var moments = new List<string>();
+            transition.DoorsClosing += () => moments.Add("닫힘");
+            transition.RideStarted += () => moments.Add("출발");
+            transition.DoorsOpening += () => moments.Add("열림");
+            transition.Descend();
+            yield return WaitUntilIdleFor(3f);
+            Assert.AreEqual(2, run.Attempt);
+            CollectionAssert.AreEqual(new[] { "닫힘" }, moments);
+        }
+
+        // 문이 이미 닫혀 있으면 닫히는 소리 없이 바로 출발
+        [UnityTest]
+        public IEnumerator ElevatorSounds_DoorsAlreadyClosed_NoClosingSound()
+        {
+            yield return null;
+            var doors = MakeDoors(0f);
+            doors.SetOpenImmediate(false);
+            var moments = new List<string>();
+            transition.DoorsClosing += () => moments.Add("닫힘");
+            transition.RideStarted += () => moments.Add("출발");
+            transition.DoorsOpening += () => moments.Add("열림");
+            transition.Descend();
+            yield return WaitUntilIdleFor(3f);
+            Assert.AreEqual(4, run.CurrentFloor);
+            CollectionAssert.AreEqual(new[] { "출발", "열림" }, moments);
+        }
+
+        // 퇴근 때 닫히는 엘리베이터 문은 조용함 (정문 밖에 있을 수 있음) — 문 소리는 하행 연출에서만
+        [UnityTest]
+        public IEnumerator EndShift_ClosesTheElevatorDoorsQuietly()
+        {
+            yield return null;
+            run.JumpBy(4);
+            SetField(transition, "endSeconds", 0f);
+            var doors = MakeDoors(0f);
+            var moments = new List<string>();
+            transition.DoorsClosing += () => moments.Add("닫힘");
+            transition.DoorsOpening += () => moments.Add("열림");
+            int restarts = 0;
+            GameRestart.Override = _ => restarts++;
+            try
+            {
+                transition.EndShift();
+                float until = Time.realtimeSinceStartup + 3f;
+                while (restarts == 0 && Time.realtimeSinceStartup < until) yield return null;
+                Assert.AreEqual(1, restarts);
+                Assert.IsTrue(doors.IsClosed, "문은 닫힘");
+                CollectionAssert.IsEmpty(moments, "문 소리 없음");
+            }
+            finally
+            {
+                GameRestart.Override = null;
+            }
         }
 
         [UnityTest]
@@ -737,6 +1123,8 @@ namespace NightPatrol.Tests
             MakeStartPoint(new Vector3(10f, 0f, 3f));
             var lamp = New("Lamp").AddComponent<FakePatrolObject>();
             lamp.normal = false;                         // 판정했다면 실패할 상태
+            int rides = 0;
+            transition.RideStarted += () => rides++;
 
             transition.Skip(true);
             Assert.IsTrue(transition.IsBusy);
@@ -749,6 +1137,7 @@ namespace NightPatrol.Tests
             Assert.IsFalse(movement.IsBlocked);
             Assert.AreEqual(0f, fader.Alpha);
             CollectionAssert.AreEqual(new[] { "Descend", "Arrived 4" }, events);
+            Assert.AreEqual(1, rides, "넘길 때도 출발 덜크덩 → 도착 띵");
         }
 
         [UnityTest]
@@ -759,6 +1148,8 @@ namespace NightPatrol.Tests
             run.JumpBy(1);                               // 4층
             var lamp = New("Lamp").AddComponent<FakePatrolObject>();
             lamp.normal = false;
+            int rides = 0;
+            transition.RideStarted += () => rides++;
 
             transition.Skip(false);
             yield return WaitUntilIdle();
@@ -768,6 +1159,7 @@ namespace NightPatrol.Tests
             Assert.IsTrue(lamp.normal, "층 처음 상태로");
             Assert.That(Vector3.Distance(movement.transform.position, new Vector3(-4f, 0f, 1f)), Is.LessThan(0.01f));
             CollectionAssert.IsEmpty(events, "다시 시작은 엘리베이터 소리·도착(\"N층\") 없음");
+            Assert.AreEqual(0, rides);
         }
 
         [UnityTest]

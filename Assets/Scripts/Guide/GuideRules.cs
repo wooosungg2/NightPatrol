@@ -117,7 +117,7 @@ namespace NightPatrol.Guide
                 case GuideStep.Shutter:
                     return $"조준 박스 안에 넣고 {Key("클릭", "클릭")}으로 촬영\n찍은 이상현상은 사라집니다";
                 case GuideStep.ElevatorReady:
-                    return "점검 사항을 모두 처리했습니다\n엘리베이터로 돌아가 다음 층으로 내려가세요";
+                    return "점검 사항을 모두 처리했습니다\n엘리베이터로 돌아가세요";
                 case GuideStep.LightsOut:
                     return "엘리베이터에 탑승하기 전에\n스위치를 눌러 불을 끄세요";
                 default:

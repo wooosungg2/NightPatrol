@@ -274,9 +274,10 @@ namespace NightPatrol.Tests
             Assert.IsTrue(guide.OutlineDone, "처음 한 번으로 끝");
         }
 
-        // 12/02: 첫 휴대폰 사용 때 카메라 앱 아이콘 둘레가 깜빡임 — 카메라를 처음 열 때까지 (한판 기준)
+        // 12/02: 첫 휴대폰 사용 때 카메라 앱 아이콘 둘레가 깜빡임 — 카메라를 처음 열 때까지 (한판 기준).
+        // 12/04 사용자: 이상현상이 없는 5층에서는 안 깜빡이고, 첫 이상현상을 만나 위 카메라 안내 카드가 뜰 때부터
         [UnityTest]
-        public IEnumerator CameraIcon_Blinks_OnTheHomeScreen_UntilTheCameraIsFirstOpened()
+        public IEnumerator CameraIcon_Blinks_FromTheFirstAnomalyCard_UntilTheCameraIsFirstOpened()
         {
             var phoneObject = New("Phone");
             phoneObject.SetActive(false);
@@ -290,10 +291,16 @@ namespace NightPatrol.Tests
             guide = New("Guide").AddComponent<FirstRunGuide>();
             guide.CanShowOverride = () => canShow;
             guide.SpottedOverride = () => spotted;
+            SetField(guide, "journalDone", true);   // 5층 시작(일지 안내)은 SetUp의 안내가 이미 받았음 — 카메라 안내만 본다
             yield return null;
             yield return null;
+            Assert.IsNull(screen.Hinted, "이상현상을 만나기 전(5층)에는 안 깜빡임");
+            Assert.IsFalse(screen.IsHintShown(app));
 
-            Assert.AreSame(app, screen.Hinted);
+            spotted = true;   // 첫 이상현상
+            yield return WaitFor(GuideStep.Camera);
+            yield return null;
+            Assert.AreSame(app, screen.Hinted, "위 카메라 안내 카드와 같이");
             Assert.IsTrue(screen.IsHintShown(app), "홈 화면의 카메라 아이콘 둘레");
             float low = 1f, high = 0f;
             float until = Time.realtimeSinceStartup + GuideRules.BlinkPeriod * 1.2f;
@@ -372,7 +379,7 @@ namespace NightPatrol.Tests
 
                 lamp.normal = true;   // 처리
                 yield return WaitFor(GuideStep.ElevatorReady);
-                StringAssert.Contains("엘리베이터로 돌아가 다음 층으로 내려가세요", guide.Text);
+                StringAssert.Contains("엘리베이터로 돌아가세요", guide.Text);
                 yield return new WaitForSecondsRealtime(1f);
                 Assert.AreEqual(GuideStep.ElevatorReady, guide.Showing, "시간이 지나도 남음");
 

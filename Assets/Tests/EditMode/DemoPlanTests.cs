@@ -1,5 +1,6 @@
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using NightPatrol.Demo;
 using NightPatrol.Run;
 using NightPatrol.Title;
@@ -30,16 +31,54 @@ namespace NightPatrol.Tests
             CollectionAssert.IsEmpty(DemoPlan.Problems(plan));
         }
 
-        // AnomalyManager 규칙: 우는 아이·권투 글러브·자판기는 4·3층에만
+        // AnomalyManager 규칙: 우는 아이·자판기는 4·3층에만. 권투 글러브는 12/03 오후 사용자 지시로 2층 (시연만, 시스템이 직접 켬)
         [Test]
-        public void DefaultPlan_KeepsTheFloorLimitedAnomaliesOn4And3()
+        public void DefaultPlan_KeepsCryingChildAndVendingOn4And3_AndTheGloveOn2()
         {
             var plan = DemoPlan.Default();
-            foreach (string name in new[] { "CryingChild_Anomaly", "BoxingGloveAnomaly", "VendingMachineAnomaly" })
+            foreach (string name in new[] { "CryingChild_Anomaly", "VendingMachineAnomaly" })
             {
                 var floors = plan.Where(f => f.anomalies.Contains(name)).Select(f => f.floor).ToArray();
                 Assert.That(floors, Is.SubsetOf(new[] { 4, 3 }), name);
             }
+            CollectionAssert.AreEqual(new[] { 2 }, plan.Where(f => f.anomalies.Contains("BoxingGloveAnomaly")).Select(f => f.floor).ToArray(), "글러브는 2층");
+        }
+
+        // 12/03 오후 사용자: 자판기는 4층 → 3층, 글러브는 4층 → 2층 (고래를 찍으러 창에 다가갈 때 알아채게, 창 아래 분리수거함).
+        // 12/04 00_23j: 2층 비상문 세트(송지우님 FloorVariants)가 홀 소품 전체(HallProps)를 숨기면 북쪽 창 아래 분리수거함
+        // (Hall_North/RecycleBin_3)에 든 권투 글러브도 2층에서 사라짐 → 2층에서 숨기는 것은 홀 남쪽 창과 남쪽 학습공간만
+        [Test]
+        public void Floor2Set_HidesOnlyTheSouthHall_SoTheGloveBinStaysOn2F()
+        {
+            string scene = File.ReadAllText(Floor5Scene);
+            var set = Regex.Match(scene, @"  floorSets:\r?\n  - floor: 2\r?\n    show:\r?\n((?:    - \{fileID: -?\d+\}\r?\n)+)    hide:\r?\n((?:    - \{fileID: -?\d+\}\r?\n)+)");
+            Assert.IsTrue(set.Success, "FloorVariants 2층 세트");
+            CollectionAssert.AreEquivalent(new[] { "Floor2_EmergencyDoor" }, Names(scene, set.Groups[1].Value), "2층에만 비상문");
+            CollectionAssert.AreEquivalent(new[] { "Window_Hall_S", "Hall_South_Study" }, Names(scene, set.Groups[2].Value),
+                "북쪽 홀 소품(HallProps 전체·Hall_North)은 숨기지 않음");
+            StringAssert.Contains("Corridor_Details/HallProps/Hall_South_Study", File.ReadAllText("Assets/Scripts/Map/FloorGenerator.cs"),
+                "맵을 다시 만들어도 같은 세트");
+        }
+
+        private static string[] Names(string scene, string fileIds) =>
+            Regex.Matches(fileIds, @"fileID: (-?\d+)").Cast<Match>()
+                .Select(id => Regex.Match(scene, @"--- !u!1 &" + id.Groups[1].Value + @"\r?\nGameObject:\r?\n(?:  .*\r?\n)*?  m_Name: (.*)\r?\n").Groups[1].Value.Trim())
+                .ToArray();
+
+        // 4층 첫 이상현상(첫 회차 카메라 안내)은 오래 보이는 브로콜리 — 글러브는 2m 안에서 1초쯤만 보여 첫 이상현상으로는 놓치기 쉬움
+        [Test]
+        public void DefaultPlan_MovesVendingTo3_AndTheGloveBeforeTheWhaleOn2()
+        {
+            var plan = DemoPlan.Default();
+            var floor4 = DemoPlan.Find(plan, 4).anomalies;
+            CollectionAssert.DoesNotContain(floor4, "VendingMachineAnomaly");
+            CollectionAssert.DoesNotContain(floor4, "BoxingGloveAnomaly");
+            Assert.AreEqual("PlantReplaceAnomaly", floor4[0], "4층 처음 찍는 이상현상");
+            var floor3 = DemoPlan.Find(plan, 3).anomalies;
+            Assert.AreEqual(1, System.Array.IndexOf(floor3, "VendingMachineAnomaly"), "3층: 우는 아이 다음 홀 북쪽 자판기");
+            var floor2 = DemoPlan.Find(plan, 2).anomalies;
+            Assert.That(System.Array.IndexOf(floor2, "BoxingGloveAnomaly"), Is.EqualTo(System.Array.IndexOf(floor2, "WhaleAnomaly") - 1),
+                "2층: 고래 바로 앞 (같은 창으로 가는 길)");
         }
 
         // 팀원이 이상현상 오브젝트 이름을 바꾸면 시연에서 조용히 빠지므로 (경고만), 씬·프리팹 파일에 그 이름이 있는지 본다
@@ -107,17 +146,25 @@ namespace NightPatrol.Tests
                 CollectionAssert.IsEmpty(DemoPlan.Find(plan, floor).roomChecks);
         }
 
-        // 12/03 사용자: 5층은 화장실 문 대신 북쪽 날개 524호까지 가서 블라인드를 내린다 — 이상현상이 없는 층에서 맵 전체를 한 번 보여 줌
+        // 12/03 사용자: 5층은 화장실 문 대신 북쪽 날개 524호까지 가서 블라인드를 내린다 — 이상현상이 없는 층에서 맵 전체를 한 번 보여 줌.
+        // 12/03 오후 사용자: 동쪽 복도 끝 513호 문도 닫고 잠금. 일지에는 호실로 ("그냥 호실로 해 일지에서는" — 8번 줄 문구가
+        // 예전 "교수실 구역 잠금 확인"에서 "{room} 출입문 잠금 확인"으로, 최종 빌드도 같음)
         [Test]
-        public void DefaultPlan_Floor5WalksTo524_ToLowerTheMiddleBlind()
+        public void DefaultPlan_Floor5_StairDoor_524Blind_AndDoor513()
         {
             var floor5 = DemoPlan.Find(DemoPlan.Default(), 5);
-            CollectionAssert.AreEqual(new[] { 1, 7 }, floor5.tasks.Select(t => t.row).ToArray(), "방화문, 524호 블라인드");
-            CollectionAssert.AreEqual(new[] { "StairE.Door.*", "R24.Blind.03" }, floor5.tasks.Select(t => t.target).ToArray());
+            CollectionAssert.AreEqual(new[] { 1, 7, 8 }, floor5.tasks.Select(t => t.row).ToArray(), "방화문, 524호 블라인드, 513호 문");
+            CollectionAssert.AreEqual(new[] { "StairE.Door.*", "R24.Blind.03", "R13.Door.*" }, floor5.tasks.Select(t => t.target).ToArray());
             var table = AssetDatabase.LoadAssetAtPath<TaskTable>(TaskTablePath);
             Assert.AreEqual("524호 블라인드 내리기", table.LabelFor(table.Entries[6], DemoPlan.Floor5Blind, 5), "일지 문구");
+            Assert.AreEqual("513호 출입문 잠금 확인", table.LabelFor(table.Entries[7], "R13.Door.01", 5), "일지 문구 (호실)");
+            Assert.AreEqual("417호 출입문 잠금 확인", table.LabelFor(table.Entries[7], "R17.Door.01", 4), "4층 시연 문도 그 층 표찰 번호");
+            string scene = File.ReadAllText(Floor5Scene);
             // 씬에 그 블라인드가 있고 규정상 내려 있어야 정상 (점검 사항으로 뽑히면 올라가 있음)
-            StringAssert.IsMatch(@"  Id: R24\.Blind\.03\r?\n  roomLabel: 524\r?\n  normalDown: 1", File.ReadAllText(Floor5Scene));
+            StringAssert.IsMatch(@"  Id: R24\.Blind\.03\r?\n  roomLabel: 524\r?\n  normalDown: 1", scene);
+            // 513호 문은 하나, 평소 잠기고 닫힘 (점검 사항으로 뽑히면 풀리고 열림 → E로 닫고 한 번 더 E로 잠금)
+            StringAssert.IsMatch(@"  Id: R13\.Door\.01\r?\n  roomLabel: 513\r?\n(?:  .*\r?\n)*?  defaultLocked: 1\r?\n  defaultOpen: 0", scene);
+            StringAssert.DoesNotMatch(@"  Id: R13\.Door\.0[2-9]", scene);
         }
 
         [Test]

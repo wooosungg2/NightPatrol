@@ -54,7 +54,12 @@ namespace NightPatrol.Tests
             Assert.IsTrue(backdrop.Rain.main.useUnscaledTime, "메뉴가 시간을 멈춰도 비는 내림");
             var window = cam.WorldToViewportPoint(backdrop.LitWindow);
             Assert.That(window.z, Is.GreaterThan(0f), "카메라 앞");
-            Assert.That(window.x, Is.InRange(0.5f, 1f), "다가가는 5층 창은 화면 오른쪽 (왼쪽은 메뉴 글자)");
+            // 12/03 오후 사용자: 예전 창(x 49.5)은 근무를 시작하는 자리와 먼 서쪽이라 엉뚱한 곳으로 다가가 보였음 →
+            // 시작 자리(5층 엘리베이터 앞, 정문에서 동쪽 약 7m)와 같은 쪽 = 정문 유리탑 바로 왼쪽 칸. 화면에서는 가운데보다 왼쪽,
+            // 메뉴 단추보다 오른쪽·제목 글자보다 아래 (16:9에서 가로 약 0.37)
+            Assert.AreEqual(22.5f, backdrop.LitWindow.x, 0.01f, "정문 유리탑 바로 왼쪽 칸 가운데");
+            Assert.IsFalse(TitleBackdrop.BehindTower(backdrop.LitWindow), "유리탑에 가리지 않음");
+            Assert.That(window.x, Is.InRange(0.05f, 0.5f), "유리탑(화면 가운데쯤) 왼쪽");
             Assert.That(window.y, Is.InRange(0.45f, 1f), "위쪽");
 
             Time.timeScale = 0f;   // 시작 화면 메뉴처럼
@@ -82,7 +87,7 @@ namespace NightPatrol.Tests
             var spots = TitleBackdrop.WindowSpots(outline);
             var front = spots.FindAll(s => Mathf.Abs(s.center.z + 0.05f) < 0.01f && s.center.x < TitleBackdrop.Wing.xMin);
             Assert.AreEqual(19 * 5 - 4 * 4, front.Count);
-            var pushTarget = new Vector3(49.5f, 4 * FacadeKit.FloorHeight + TitleBackdrop.WindowY, -0.05f);
+            var pushTarget = new Vector3(22.5f, 4 * FacadeKit.FloorHeight + TitleBackdrop.WindowY, -0.05f);   // 정문 유리탑 바로 왼쪽 칸 (12/03 오후)
             Assert.IsTrue(front.Exists(s => Vector3.Distance(s.center, pushTarget) < 0.01f), "다가가는 5층 창");
             Assert.IsFalse(front.Exists(s => s.center.y > FacadeKit.FloorHeight && s.center.x > 25f && s.center.x < 35f), "유리탑 뒤 (2층부터)");
             Assert.IsTrue(front.Exists(s => s.center.y < FacadeKit.FloorHeight && s.center.x > 25f && s.center.x < 35f), "1층은 아케이드 아래로 보임");
@@ -95,7 +100,7 @@ namespace NightPatrol.Tests
         {
             var outline = FacadeKit.OutlineRuns(new[] { TitleBackdrop.MainBlock, TitleBackdrop.Wing }, 0.5f, 0, 1.5f);
             var spots = TitleBackdrop.WindowSpots(outline);
-            var push = new Vector3(49.5f, 4 * FacadeKit.FloorHeight + TitleBackdrop.WindowY, -0.05f);
+            var push = new Vector3(22.5f, 4 * FacadeKit.FloorHeight + TitleBackdrop.WindowY, -0.05f);
 
             var lit = TitleBackdrop.PickLit(spots, 0.25f, 0.6f, 0.5f, 1203, push, out int target);
 

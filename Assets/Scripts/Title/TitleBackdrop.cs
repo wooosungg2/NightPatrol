@@ -40,7 +40,9 @@ namespace NightPatrol.Title
         [SerializeField, Min(0f)] private float drift = 1f;
         [Tooltip("근무 시작 때 다가가는 창: 층·창 가운데 X (북쪽 면)")]
         [SerializeField, Range(1, 5)] private int litFloor = 5;
-        [SerializeField] private float litWindowX = 49.5f;
+        // 12/03 사용자: 예전 값(litWindowX 49.5)은 시작 자리와 먼 서쪽(520호 근처)이라 엉뚱한 곳으로 다가가 보였음 → 이름을 바꿔 씬에 저장된 옛 값을 쓰지 않음
+        [Tooltip("다가가는 창 가운데 X. 22.5 = 정문 유리탑 왼쪽 첫 칸 (근무를 시작하는 5층 엘리베이터 앞이 정문에서 동쪽, 화면 왼쪽으로 약 7m)")]
+        [SerializeField] private float startWindowX = 22.5f;
         [Tooltip("따뜻한 창 불빛 (창 하나만 켤 때는 그 창)")]
         [SerializeField] private Color windowLight = new Color(1f, 0.82f, 0.55f);
 
@@ -100,7 +102,7 @@ namespace NightPatrol.Title
         /// <summary>비 (실제 시간으로 내림)</summary>
         public ParticleSystem Rain { get; private set; }
         /// <summary>켜진 창 가운데 (북쪽 면 바로 앞)</summary>
-        public Vector3 LitWindow => new Vector3(litWindowX, (litFloor - 1) * FacadeKit.FloorHeight + 1.75f, -0.05f);
+        public Vector3 LitWindow => new Vector3(startWindowX, (litFloor - 1) * FacadeKit.FloorHeight + 1.75f, -0.05f);
         /// <summary>근무 시작으로 창 쪽에 다가가는 중인지</summary>
         public bool IsPushing => pushStart >= 0f;
         /// <summary>불을 켠 창 수 (듬성듬성이면 창 자리의 약 Lit Share, 하나만이면 1)</summary>

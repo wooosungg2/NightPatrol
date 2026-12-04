@@ -116,7 +116,8 @@ namespace NightPatrol.Phone
                 return;
             }
             title.text = $"사진 {Index + 1}/{Count}";
-            caption.text = $"{picture.Floor}층 · {PatrolRun.ClockText(picture.Minutes)}";
+            string time = PatrolRun.ClockText(picture.Minutes);
+            caption.text = Screen != null && Screen.ShowsFloor ? $"{picture.Floor}층 · {time}" : time;   // 12/04: 층은 기본 숨김
             footer.text = Count > 1 ? $"휠 넘기기 · {back}" : back;
         }
     }

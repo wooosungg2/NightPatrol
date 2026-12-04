@@ -1675,7 +1675,6 @@ MonoBehaviour:
   rideShake: 1
   fadeBetweenFloors: 0
   phoneEnding: 1
-  firstClockMinutes: 342
   firstFloor: 1
   secondClockMinutes: 0
   secondFloor: 5
@@ -1684,6 +1683,9 @@ MonoBehaviour:
   phoneAwaySeconds: 1.6
   chimeSeconds: 0.9
   blackSeconds: 1.6
+  walkOutMeters: 26
+  walkOutSpeed: 2.15
+  lookUpPitch: -14
 --- !u!114 &168504351861157368
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1711,20 +1713,33 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: NightPatrol::NightPatrol.Audio.SoundEmitter
   cues:
+  - name: "\uBB38 \uB2EB\uD798"
+    clips:
+    - {fileID: 8300000, guid: 38e2ec253dc8418c963f32e84c5fd9b7, type: 3}
+    volume: 0.5
+    pitchJitter: 0.03
+    playOn: 3
   - name: "\uD558\uD589"
     clips:
-    - {fileID: 8300000, guid: 334572e744c6f284ca1f846c05c663eb, type: 3}
-    volume: 0.75
-    pitchJitter: 0
-    playOn: 1
+    - {fileID: 8300000, guid: 4dfdf010aae7436fae267406c81678df, type: 3}
+    volume: 0.7
+    pitchJitter: 0.02
+    playOn: 4
   - name: "\uB3C4\uCC29"
     clips:
     - {fileID: 8300000, guid: 7777c1bb418921b41b2a9e64e9d11000, type: 3}
     volume: 0.9
     pitchJitter: 0
     playOn: 2
+  - name: "\uBB38 \uC5F4\uB9BC"
+    clips:
+    - {fileID: 8300000, guid: f79941df2435492f8cb6734abbbb0057, type: 3}
+    volume: 0.75
+    pitchJitter: 0.03
+    playOn: 5
   fullVolumeDistance: 2
   silentDistance: 25
+  play2D: 1
 --- !u!1 &5973051484366748110
 GameObject:
   m_ObjectHideFlags: 0

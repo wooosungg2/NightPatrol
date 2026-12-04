@@ -16,7 +16,7 @@ namespace NightPatrol.Guide
     /// <summary>
     /// 첫 회차 안내 (12/02 사용자 결정). 동작마다 처음 한 번, 화면 위 가운데 카드가 2~3번 반짝이고 그 동작을 하면 사라진다.
     /// - 일지: 층이 시작되면 (5층 처음) "Tab 근무일지 보기"
-    /// - 엘리베이터: 처음으로 점검 사항을 모두 처리하면 "엘리베이터로 돌아가 다음 층으로 내려가세요", 그 뒤 버튼을 보면 "E 길게, 내려갈 때 판정".
+    /// - 엘리베이터: 처음으로 점검 사항을 모두 처리하면 "엘리베이터로 돌아가세요", 그 뒤 버튼을 보면 "E 길게, 내려갈 때 판정".
     ///   둘 다 엘리베이터를 E로 길게 눌러 탈 때까지 남는다 (12/02 사용자: 엘리베이터를 타야 한다는 것 자체를 모를 수 있음).
     ///   점검 사항을 끝내기 전에 버튼을 보는 것으로는 안 뜬다 (시작 자리가 엘리베이터 앞이라 일하기 전에 누르게 되지 않게).
     /// - 소등 (12/03 사용자): "엘리베이터로" 안내 뒤(최소 2.5초) 엘리베이터 옆 소등 스위치(LightsOut) 근처에 오면 스위치에 노란 외곽선과
@@ -25,7 +25,8 @@ namespace NightPatrol.Guide
     /// - 카메라: 찍을 수 있는 이상현상을 처음 화면 가운데에 두면 (4층부터) 잠깐 느려지며 "Q 휴대폰 → 휠로 카메라 → 클릭".
     ///   포착은 셔터와 같은 판정(PhotoJudge)을 눈 카메라로 돌린 것이라, 안내가 뜬 자리에서 실제로 찍힌다
     /// - 촬영: 카메라를 처음 열면 "조준 박스 안에 넣고 클릭, 찍으면 사라짐"
-    /// - 카메라 앱 아이콘: 카메라를 처음 열 때까지 휴대폰 홈 화면의 카메라 아이콘 둘레가 노랗게 깜빡인다 (12/02 사용자: 첫 휴대폰 사용 때 간접적으로)
+    /// - 카메라 앱 아이콘: 카메라 안내 카드가 처음 뜰 때(첫 이상현상을 만났을 때)부터 카메라를 처음 열 때까지 휴대폰 홈 화면의 카메라 아이콘 둘레가
+    ///   노랗게 깜빡인다 (12/02 사용자: 첫 휴대폰 사용 때 간접적으로. 12/04 사용자: 이상현상이 없는 5층에서는 안 깜빡이게 — 위 카드와 같이)
     /// - 첫 이상현상 외곽선: 처음 포착한 이상현상 하나에 노란 외곽선 (GuideOutline, 카메라를 들면 뷰파인더 위에) — 그것을 찍거나 사라지거나
     ///   Outline Seconds가 지나면 끝, 한판에 한 번. 카메라를 미리 열어 봤어도 첫 이상현상에서는 보이고, 처음 포착 때 잠깐 느려지는 것도 같이
     /// 한판 기준: 게임 씬을 불러올 때마다 새로 붙어서, 실패해서 5층부터 다시 해도 본 안내는 다시 안 뜨고, 시작 화면에서 다시 시작하면 다시 뜬다.
@@ -75,6 +76,7 @@ namespace NightPatrol.Guide
 
         private bool journalDone, elevatorDone, cameraDone, shutterDone;
         private bool journalPending, aimingElevator, spotted, slowUsed;
+        private bool cameraHinting;   // 카메라 안내 카드가 한 번 떴음 → 카메라를 처음 열 때까지 아이콘 깜빡임 (12/04)
         private bool tasksWereOpen, readyPending, readyDone, elevatorAimed;   // "엘리베이터로" 안내 (한판에 처음 한 번)
         private bool nearSwitch, lightsGuided, lightsDone;   // 소등 안내: 스위치 근처에 왔음(불을 끌 때까지), 이번 층에 띄웠음, 안내 뒤 불을 껐음
         private int spotStreak;
@@ -256,13 +258,13 @@ namespace NightPatrol.Guide
             UpdateHints(canShow, now);
         }
 
-        // 카메라 앱 아이콘 깜빡임 (카메라를 처음 열 때까지)과 첫 이상현상 외곽선 (처음 포착한 것을 찍거나 사라지거나 시간이 다 될 때까지)
+        // 카메라 앱 아이콘 깜빡임 (카메라 안내 카드가 뜬 뒤 카메라를 처음 열 때까지)과 첫 이상현상 외곽선 (처음 포착한 것을 찍거나 사라지거나 시간이 다 될 때까지)
         private void UpdateHints(bool canShow, float now)
         {
             var screen = cameraApp != null ? cameraApp.Screen : null;
             if (screen != null)
             {
-                bool hint = !cameraDone && !shutterDone;
+                bool hint = cameraHinting && !cameraDone && !shutterDone;
                 if (hint)
                 {
                     screen.Hinted = cameraApp;
@@ -350,7 +352,11 @@ namespace NightPatrol.Guide
             shownFor = 0f;
             card?.Show(GuideRules.Text(step, journal != null ? journal.ToggleKey : null,
                 phone != null ? phone.PhoneKey : null, phone != null ? phone.InteractKey : null));
-            if (step == GuideStep.Camera && !slowUsed) BeginSlow();
+            if (step == GuideStep.Camera)
+            {
+                cameraHinting = true;   // 이제부터 카메라를 열 때까지 홈 화면 카메라 아이콘도 깜빡임
+                if (!slowUsed) BeginSlow();
+            }
             if (step == GuideStep.LightsOut) lightsGuided = true;
             Debug.Log($"[Guide] 안내: {step}", this);
         }

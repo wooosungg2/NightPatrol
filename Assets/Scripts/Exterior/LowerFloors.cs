@@ -6,14 +6,9 @@ using UnityEngine.SceneManagement;
 namespace NightPatrol.Exterior
 {
     /// <summary>
-    /// 5~2층 창밖의 아래층 외벽 (12/03 사용자: 창밖을 보면 우리 건물 아래층이 없음).
-    /// 게임은 한 층짜리 맵을 층마다 다시 쓰고 바깥 땅(GroundLevelFollower)만 층 높이만큼 내려가서, 지금 층 바닥과 땅 사이가 비어 있었다.
-    /// 지금 층 바닥 판들의 윤곽선을 따라 땅까지 외벽을 채운다: 창 그림(생성기의 M_Gen_Facade, 3m × 3.6m에 창 하나),
-    /// 바깥으로 튀어나온 층 사이 띠와 창턱(안에서 내려다볼 때 층마다 선이 보여 높이가 느껴지게), 칸마다 벽돌 기둥.
-    /// 층에 맞춰 보이는 층 수만 바뀐다 (5층 4개 층 ~ 2층 1개 층, 1층·클리어는 숨김 — 1층은 생성기의 Building_Mass).
-    /// 12/03 사용자 (창으로 옆에서 보면 뼈대만 있고 텅 빔): 창 그림 판이 뒤집혀 바깥에서 안 보이던 것을 고쳤고(FacadeKit),
-    /// 선이 모서리에서 옆 선의 실제 면까지 이어지게 하고(모서리 틈), 짧은 꺾임도 벽으로 두고, 안쪽에 어두운 면을 덧대 어느 틈으로 봐도 속이 비어 보이지 않는다.
-    /// 충돌체·그림자 없음 (촬영 가림·이동에 안 걸림). 게임 씬(FloorGenerator_5F + PatrolRun)을 불러오면 스스로 붙는다
+    /// 재사용하는 순찰 맵에 현재 층의 외장과 위아래층을 붙인다.
+    /// 순찰 중에는 건물이 항상 다섯 층이며, 1층 엔딩에서는 씬의 실제 건물이 외관을 담당한다.
+    /// 12/03 창밖 외벽 보강. 외장에는 충돌체와 투사 그림자가 없어 이동과 촬영 판정에 걸리지 않는다.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class LowerFloors : MonoBehaviour
@@ -29,6 +24,8 @@ namespace NightPatrol.Exterior
         [SerializeField, Min(0f)] private float bandProtrude = 0.18f;
         [Tooltip("층 사이 띠 높이 (m)")]
         [SerializeField, Min(0.05f)] private float bandHeight = 0.3f;
+        [Tooltip("다음 층 바닥 아래로 보이는 콘크리트 처마의 돌출 길이 (m)")]
+        [SerializeField, Min(0f)] private float overhangDepth = 0.48f;
         [Tooltip("창턱이 튀어나온 길이 (m)")]
         [SerializeField, Min(0f)] private float sillProtrude = 0.14f;
         [Tooltip("창턱 높이 — 그 층 바닥에서 (m)")]
@@ -43,7 +40,11 @@ namespace NightPatrol.Exterior
         [SerializeField] private Color insideColor = new Color(0.05f, 0.05f, 0.055f);
 
         private readonly List<GameObject> floors = new List<GameObject>();
+        private readonly List<GameObject> upperFloors = new List<GameObject>();
         private readonly List<Object> owned = new List<Object>();
+        private GameObject patrolFacade;
+        private GameObject upperSlab, roofEdge;
+        private (GameObject southWindow, GameObject emergencyDoor) southHall;
         private PatrolRun run;
         private Transform root;
         private bool built;
@@ -56,6 +57,7 @@ namespace NightPatrol.Exterior
         private void OnEnable()
         {
             run = PatrolRun.Current != null ? PatrolRun.Current : FindAnyObjectByType<PatrolRun>();
+            if (built) Show(run != null && !run.IsCleared ? run.CurrentFloor : 1);
             if (run == null) return;
             run.FloorStarted += OnFloorStarted;
             run.Cleared += OnCleared;
@@ -63,6 +65,8 @@ namespace NightPatrol.Exterior
 
         private void OnDisable()
         {
+            if (patrolFacade != null) patrolFacade.SetActive(false);
+            foreach (var floor in floors) if (floor != null) floor.SetActive(false);
             if (run == null) return;
             run.FloorStarted -= OnFloorStarted;
             run.Cleared -= OnCleared;
@@ -79,13 +83,23 @@ namespace NightPatrol.Exterior
         private void OnFloorStarted(int floor) => Show(floor);
         private void OnCleared() => Show(1);
 
-        /// <summary>이 층에서 보이는 아래층 수만 켠다 (1층 = 0)</summary>
+        /// <summary>순찰 층의 위아래를 채우고 1층 도착 시 순찰용 외관을 숨긴다.</summary>
         public void Show(int floor)
         {
             EnsureBuilt();
             VisibleFloors = Mathf.Clamp(floor - 1, 0, floors.Count);
             for (int k = 0; k < floors.Count; k++)
                 if (floors[k] != null) floors[k].SetActive(k < VisibleFloors);
+            if (patrolFacade == null) return;
+            patrolFacade.SetActive(floor > 1);
+            if (floor <= 1) return;
+            int above = MaxFloorsBelow + 1 - floor;
+            for (int k = 0; k < upperFloors.Count; k++)
+                upperFloors[k].SetActive(k < above);
+            upperSlab.SetActive(above > 0);
+            roofEdge.SetActive(above <= 0);
+            if (southHall.southWindow != null) southHall.southWindow.SetActive(floor != 2);
+            if (southHall.emergencyDoor != null) southHall.emergencyDoor.SetActive(floor == 2);
         }
 
         private void EnsureBuilt()
@@ -96,14 +110,15 @@ namespace NightPatrol.Exterior
             root = rootObject != null ? rootObject.transform : null;
             if (root == null) return;
             var slabs = Slabs(root);
+            float floorY = root.position.y;
+            var stairWindows = FacadeKit.StairWindows(root, slabs, floorY);
             if (slabs.Count == 0)
             {
-                Debug.LogWarning("[LowerFloors] 층 바닥 판을 못 찾아 아래층 외벽 없이 진행", this);
+                Debug.LogWarning("[LowerFloors] 층 바닥 판을 못 찾아 순찰 외벽 없이 진행", this);
                 return;
             }
-            float floorY = root.position.y;
             Runs = FacadeKit.OutlineRuns(slabs, 0.5f, 3, MinRunLength);
-            Build(floorY);
+            Build(floorY, stairWindows);
         }
 
         // 지금 층 바닥 판 (이름에 Floor, 얇고 높이 0 근처). 1층 구간·바깥 땅은 뺀다
@@ -124,94 +139,170 @@ namespace NightPatrol.Exterior
             return result;
         }
 
-        private void Build(float floorY)
+        private void Build(float floorY, IReadOnlyList<Bounds> stairWindows)
         {
-            var facadeMaterial = FacadeKit.FindMaterial("WindowBand");
-            var wall = facadeMaterial != null ? facadeMaterial : FacadeKit.Solid("LowerFloors_Wall (runtime)", wallColor);
-            var band = FacadeKit.Solid("LowerFloors_Band (runtime)", bandColor, facadeMaterial);
-            var pier = FacadeKit.Solid("LowerFloors_Pier (runtime)", pierColor, facadeMaterial);
-            var inside = FacadeKit.Solid("LowerFloors_Inside (runtime)", insideColor, facadeMaterial);
-            if (facadeMaterial == null) owned.Add(wall);
-            owned.Add(band);
-            owned.Add(pier);
-            owned.Add(inside);
+            var materialRoot = root.Find("GroundFloor_1F/Building_Mass") ?? root;
+            var facade = FacadeKit.FindMaterial("WindowBand", materialRoot);
+            var wall = facade != null ? facade : Own(FacadeKit.Solid("PatrolFacade_Wall", wallColor));
+            var concrete = FacadeKit.FindMaterial("Cap", materialRoot) ?? Own(FacadeKit.Solid("PatrolFacade_Concrete", bandColor));
+            var brick = FacadeKit.FindMaterial("Pier", materialRoot) ?? Own(FacadeKit.Solid("PatrolFacade_Brick", pierColor));
+            var inside = Own(FacadeKit.Solid("PatrolFacade_Inside", insideColor));
+            var generator = root.GetComponent<FloorGenerator>();
+            float ceiling = generator != null ? generator.ceilingHeight : 3f;
 
-            // 한 층 틀 (y = -H ~ 0, 층 바닥 기준): 창 그림 판 + 안쪽 어두운 면 + 층 사이 띠·창턱 + 기둥. 아래층마다 같은 메시를 높이만 바꿔 쓴다
-            const float H = FacadeKit.FloorHeight;
+            var faces = new List<float>(Runs.Count);
+            int mask = Physics.DefaultRaycastLayers & ~LayerMask.GetMask("FirstPerson");
+            foreach (var edge in Runs) faces.Add(FaceLine(edge, floorY, ceiling, mask));
+            var spans = FacadeKit.Spans(Runs, faces);
+            var edges = new List<FacadeRun>(Runs.Count);
+            for (int i = 0; i < Runs.Count; i++)
+            {
+                var edge = Runs[i];
+                edge.From = spans[i].from;
+                edge.To = spans[i].to;
+                edge.Line = faces[i];
+                if (edge.Length > 0f) edges.Add(edge);
+            }
+
+            // 메시의 XZ는 월드 좌표, Y는 순찰 층 바닥 기준이다.
+            patrolFacade = Own(new GameObject("PatrolFacade (runtime)"));
+            SceneManager.MoveGameObjectToScene(patrolFacade, gameObject.scene);
+            patrolFacade.transform.position = new Vector3(0f, floorY, 0f);
+            patrolFacade.SetActive(false);
+
+            var shell = MakeShell(edges, null);
+            var nearest = stairWindows.Count == 0 ? shell : MakeShell(edges, stairWindows);
+            GameObject Storey(Transform parent, string name, float top, bool nearestBelow = false)
+            {
+                var storey = new GameObject(name);
+                storey.transform.SetParent(parent, false);
+                storey.transform.position = new Vector3(0f, floorY + top, 0f);
+                var meshes = nearestBelow ? nearest : shell;
+                FacadeKit.Show(storey.transform, "Facade", meshes.facade, wall, baseMapOne: facade != null);
+                FacadeKit.Show(storey.transform, "Inside", meshes.back, inside);
+                FacadeKit.Show(storey.transform, "Bands", meshes.bands, concrete, FacadeKit.MeterTiling(concrete));
+                FacadeKit.Show(storey.transform, "Piers", meshes.piers, brick, FacadeKit.MeterTiling(brick));
+                storey.SetActive(false);
+                return storey;
+            }
+
+            const float height = FacadeKit.FloorHeight;
+            for (int k = 1; k <= MaxFloorsBelow; k++)
+                floors.Add(Storey(transform, $"Below_{k}", -(k - 1) * height, k == 1));
+            // 복제본의 원점은 꼭대기다. 바로 위층은 +H에서 시작해 +2H에서 끝난다.
+            for (int k = 1; k < MaxFloorsBelow; k++)
+                upperFloors.Add(Storey(patrolFacade.transform, $"Above_{k}", (k + 1) * height));
+
+            southHall = PatrolWallCladding.Build(root, patrolFacade.transform, Runs, floorY, brick, concrete, facade, owned);
+            upperSlab = MakeEave(edges, stairWindows, ceiling, true, concrete, brick);
+            roofEdge = MakeEave(edges, stairWindows, ceiling, false, concrete, brick);
+        }
+
+        private (Mesh facade, Mesh back, Mesh bands, Mesh piers) MakeShell(
+            IReadOnlyList<FacadeRun> edges, IReadOnlyList<Bounds> stairWindows)
+        {
+            const float bottom = -FacadeKit.FloorHeight;
             var panels = new List<(FacadeRun, float, float, float)>();
             var bands = new List<(Vector3, Vector3)>();
             var piers = new List<(Vector3, Vector3)>();
-            int mask = Physics.DefaultRaycastLayers & ~(1 << LayerMask.NameToLayer("FirstPerson"));
-            var faces = new List<float>(Runs.Count);
-            foreach (var r in Runs) faces.Add(FaceLine(r, floorY, mask));
-            // 모서리에서 옆 선의 실제 면까지 (바깥 모서리의 틈을 메우고, 안쪽 모서리는 옆 면에서 멈춤)
-            var spans = FacadeKit.Spans(Runs, faces);
-            for (int i = 0; i < Runs.Count; i++)
+            foreach (var edge in edges)
             {
-                var r = Runs[i];
-                float face = faces[i];
-                var n = r.Normal;
-                var span = r;
-                span.From = spans[i].from;
-                span.To = spans[i].to;
-                float mid = (span.From + span.To) * 0.5f;
-                panels.Add((span, face + r.Outward * 0.005f, -H, 0f));
-                var faceRun = r;
-                faceRun.Line = face;
-                // 층 사이 띠: 그 층 꼭대기(바로 위층 바닥 아래), 모서리에서 옆 띠와 겹치게 양 끝을 튀어나온 만큼 더 늘림
-                var bandCenter = faceRun.Point(mid, -bandHeight * 0.5f) + n * (bandProtrude * 0.5f);
-                bands.Add((bandCenter, Size(r, span.Length + bandProtrude * 2f, bandHeight, bandProtrude)));
-                // 칸마다 창턱(칸 가운데)과 기둥(칸 경계, 월드 Bay 배수 — 창 그림과 맞음)
-                float first = Mathf.Ceil(r.From / FacadeKit.Bay) * FacadeKit.Bay;
-                for (float x = first; x <= r.To + 0.001f; x += FacadeKit.Bay)
+                foreach (var (span, top) in FacadeKit.SplitAtStairWindows(edge, stairWindows, 0f, below: true))
                 {
-                    var p = faceRun.Point(x, (-H + 0f - bandHeight) * 0.5f) + n * 0.05f;
-                    piers.Add((p, Size(r, 0.36f, H - bandHeight, 0.1f)));
-                    float c = x + FacadeKit.Bay * 0.5f;
-                    if (c + 1.0f > r.To) continue;
-                    var s = faceRun.Point(c, -H + sillY) + n * (sillProtrude * 0.5f);
-                    bands.Add((s, Size(r, 2.0f, 0.07f, sillProtrude)));
+                    if (top <= bottom) continue;
+                    panels.Add((span, span.Line + span.Outward * 0.005f, bottom, top));
+                    var belt = ExtendCorners(span, edge, bandProtrude);
+                    AddBox(bands, belt, belt.From, belt.To, -bandHeight, top, 0f, bandProtrude);
+                    float first = Mathf.Floor(span.From / FacadeKit.Bay) * FacadeKit.Bay;
+                    for (float bay = first; bay <= span.To + 0.18f; bay += FacadeKit.Bay)
+                    {
+                        AddBox(piers, span, bay - 0.18f, bay + 0.18f, bottom, Mathf.Min(-bandHeight, top), 0f, 0.1f);
+                        float middle = bay + FacadeKit.Bay * 0.5f;
+                        float sill = bottom + sillY;
+                        AddBox(bands, span, middle - 1f, middle + 1f, sill - 0.035f, Mathf.Min(sill + 0.035f, top), 0f, sillProtrude);
+                    }
                 }
             }
-            var facadeMesh = FacadeKit.FacadeQuads("LowerFloors_Facade (runtime)", panels);
-            var insideMesh = FacadeKit.FacadeQuads("LowerFloors_Inside (runtime)", panels, facingIn: true);
-            var bandMesh = FacadeKit.CombineBoxes("LowerFloors_Bands (runtime)", bands);
-            var pierMesh = FacadeKit.CombineBoxes("LowerFloors_Piers (runtime)", piers);
-            owned.Add(facadeMesh);
-            owned.Add(insideMesh);
-            owned.Add(bandMesh);
-            owned.Add(pierMesh);
-
-            for (int k = 1; k <= MaxFloorsBelow; k++)
-            {
-                var floor = new GameObject($"Below_{k}");
-                floor.transform.SetParent(transform, false);
-                floor.transform.position = new Vector3(0f, floorY - (k - 1) * H, 0f);
-                FacadeKit.Show(floor.transform, "Facade", facadeMesh, wall, baseMapOne: facadeMaterial != null);
-                FacadeKit.Show(floor.transform, "Inside", insideMesh, inside);
-                FacadeKit.Show(floor.transform, "Bands", bandMesh, band);
-                FacadeKit.Show(floor.transform, "Piers", pierMesh, pier);
-                floor.SetActive(false);
-                floors.Add(floor);
-            }
+            return (Own(FacadeKit.FacadeQuads("PatrolFacade_Storey", panels)),
+                Own(FacadeKit.FacadeQuads("PatrolFacade_StoreyInside", panels, facingIn: true)),
+                Own(FacadeKit.CombineBoxesMeters("PatrolFacade_Bands", bands)),
+                Own(FacadeKit.CombineBoxesMeters("PatrolFacade_Piers", piers)));
         }
 
-        // 바깥벽의 실제 바깥면: 윤곽선 바깥 3m, 바닥 위 1.2m에서 안쪽으로 레이를 쏴 맞은 곳 (세 군데의 가운데 값). 못 맞히면 윤곽선 + 0.15m
-        private static float FaceLine(FacadeRun r, float floorY, int mask)
+        private GameObject MakeEave(IReadOnlyList<FacadeRun> edges, IReadOnlyList<Bounds> windows,
+            float ceiling, bool hasUpperFloor, Material concrete, Material brick)
+        {
+            var eave = new GameObject(hasUpperFloor ? "SlabAboveWindows" : "RoofEdge");
+            eave.transform.SetParent(patrolFacade.transform, false);
+            var ledges = new List<(Vector3, Vector3)>();
+            var headers = new List<(Vector3, Vector3)>();
+            foreach (var edge in edges)
+            {
+                foreach (var (span, head) in FacadeKit.SplitAtStairWindows(edge, windows, ceiling + 0.02f, below: false))
+                {
+                    float depth = hasUpperFloor ? overhangDepth : bandProtrude;
+                    float top = Mathf.Min(head + (hasUpperFloor ? 0.15f : 0.08f), FacadeKit.FloorHeight);
+                    var ledge = ExtendCorners(span, edge, depth);
+                    AddBox(ledges, ledge, ledge.From, ledge.To, head, top, -0.12f, depth);
+                    if (hasUpperFloor)
+                        AddBox(headers, span, span.From, span.To, top, FacadeKit.FloorHeight, -0.12f, 0.04f);
+                }
+            }
+            FacadeKit.Show(eave.transform, "Concrete", Own(FacadeKit.CombineBoxesMeters("PatrolFacade_Edge", ledges)),
+                concrete, FacadeKit.MeterTiling(concrete));
+            FacadeKit.Show(eave.transform, "Brick", Own(FacadeKit.CombineBoxesMeters("PatrolFacade_Header", headers)),
+                brick, FacadeKit.MeterTiling(brick));
+            return eave;
+        }
+
+        // 창을 위해 자른 끝은 그대로 두고 건물 모서리에서만 옆 띠에 닿게 한다.
+        private static FacadeRun ExtendCorners(FacadeRun span, FacadeRun edge, float depth)
+        {
+            if (span.From == edge.From) span.From -= depth;
+            if (span.To == edge.To) span.To += depth;
+            return span;
+        }
+
+        private static void AddBox(List<(Vector3, Vector3)> boxes, FacadeRun span, float from, float to,
+            float bottom, float top, float inner, float outer)
+        {
+            from = Mathf.Max(span.From, from);
+            to = Mathf.Min(span.To, to);
+            if (to <= from || top <= bottom || outer <= inner) return;
+            var center = span.Point((from + to) * 0.5f, (bottom + top) * 0.5f)
+                + span.Normal * ((inner + outer) * 0.5f);
+            boxes.Add((center, Size(span, to - from, top - bottom, outer - inner)));
+        }
+
+        private T Own<T>(T asset) where T : Object
+        {
+            if (asset != null) owned.Add(asset);
+            return asset;
+        }
+
+        // 유리는 불투명 벽보다 안쪽에 있으므로 우선 창 위 벽면을 측정한다.
+        private static float FaceLine(FacadeRun r, float floorY, float ceiling, int mask)
         {
             var hits = new List<float>();
             var n = r.Normal;
             foreach (float k in new[] { 0.2f, 0.5f, 0.8f })
             {
                 float t = Mathf.Lerp(r.From, r.To, k);
-                var origin = r.Point(t, floorY + 1.2f) + n * 3f;
-                if (!Physics.Raycast(origin, -n, out var hit, 3.6f, mask, QueryTriggerInteraction.Ignore)) continue;
-                float at = r.AlongX ? hit.point.z : hit.point.x;
-                if (Mathf.Abs(at - r.Line) <= 0.8f) hits.Add(at);
+                if (TryFace(t, ceiling - 0.04f, out float at) || TryFace(t, 1.2f, out at))
+                    hits.Add(at);
             }
             if (hits.Count == 0) return r.Line + r.Outward * 0.15f;
             hits.Sort();
             return hits[hits.Count / 2];
+
+            bool TryFace(float t, float height, out float at)
+            {
+                var origin = r.Point(t, floorY + height) + n * 3f;
+                at = r.Line;
+                if (!Physics.Raycast(origin, -n, out var hit, 3.8f, mask, QueryTriggerInteraction.Ignore)) return false;
+                at = r.AlongX ? hit.point.z : hit.point.x;
+                return Mathf.Abs(at - r.Line) <= 0.8f;
+            }
         }
 
         private static Vector3 Size(FacadeRun r, float along, float height, float depth) =>
@@ -232,6 +323,173 @@ namespace NightPatrol.Exterior
             var go = new GameObject("LowerFloors (runtime)");
             SceneManager.MoveGameObjectToScene(go, scene);
             go.AddComponent<LowerFloors>();
+        }
+    }
+
+    /// <summary>생성기가 실제로 막아 둔 벽 조각의 바깥면에만 외장과 창턱을 덧댄다.</summary>
+    internal static class PatrolWallCladding
+    {
+        private sealed class Pieces
+        {
+            public readonly List<(Vector3, Vector3)> brickwork = new List<(Vector3, Vector3)>();
+            public readonly List<(Vector3, Vector3)> sills = new List<(Vector3, Vector3)>();
+            public readonly List<(FacadeRun, float, float, float)> windows = new List<(FacadeRun, float, float, float)>();
+        }
+
+        // 메시의 XZ는 월드 좌표, Y는 층 바닥 기준이다. parent는 (0, floorY, 0)에 둔다.
+        internal static (GameObject southWindow, GameObject emergencyDoor) Build(Transform root, Transform parent,
+            IReadOnlyList<FacadeRun> runs, float floorY, Material brick, Material concrete, Material facade, List<Object> owned)
+        {
+            var common = new Pieces();
+            var southWindow = new Pieces();
+            var emergencyDoor = new Pieces();
+            var generator = root.GetComponent<FloorGenerator>();
+            var secondFloor = root.GetComponent<FloorVariants>()?.floorSets.Find(set => set != null && set.floor == 2);
+            foreach (Transform group in root)
+            {
+                if (group.name == "GroundFloor_1F" || group.name == "Campus_Ground") continue;
+                bool hiddenOnSecond = secondFloor != null ? secondFloor.hide.Contains(group.gameObject) : group.name == "Window_Hall_S";
+                bool shownOnSecond = secondFloor != null ? secondFloor.show.Contains(group.gameObject) : group.name == "Floor2_EmergencyDoor";
+                var target = hiddenOnSecond ? southWindow : shownOnSecond ? emergencyDoor : common;
+                if (target == common && !group.gameObject.activeSelf) continue;
+                if (Starts(group.name, "Corridor_Wall_") || Starts(group.name, "Balcony_Parapet_") || HasWallMaterial(group, generator))
+                    AddWall(group, false, runs, floorY, target);
+
+                bool windowGroup = Starts(group.name, "Window_") || group.Find("Glass") != null;
+                foreach (Transform piece in group)
+                {
+                    if (piece.name == "Wall_Back_Windows" || piece.name == "Stairwell")
+                    {
+                        var back = piece.name == "Stairwell" ? piece.Find("Wall_Back") : piece;
+                        if (back != null)
+                            foreach (Transform wall in back) Collect(wall, false, runs, floorY, target, generator);
+                    }
+                    else Collect(piece, windowGroup, runs, floorY, target, generator);
+                }
+            }
+
+            Draw(parent, common, brick, concrete, facade, owned);
+            return (DrawVariant("SouthHallWindow", southWindow), DrawVariant("EmergencyDoor", emergencyDoor));
+
+            GameObject DrawVariant(string name, Pieces pieces)
+            {
+                if (pieces.brickwork.Count == 0 && pieces.sills.Count == 0) return null;
+                var group = new GameObject(name);
+                group.transform.SetParent(parent, false);
+                Draw(group.transform, pieces, brick, concrete, facade, owned);
+                return group;
+            }
+        }
+
+        private static bool Starts(string name, string prefix) => name.StartsWith(prefix, System.StringComparison.Ordinal);
+
+        private static bool HasWallMaterial(Transform piece, FloorGenerator generator)
+        {
+            if (generator == null || !piece.TryGetComponent<MeshRenderer>(out var renderer)) return false;
+            var material = renderer.sharedMaterial;
+            if (material == null || (material != generator.corridorWallMaterial && material != generator.shellWallMaterial)) return false;
+            var size = renderer.bounds.size;
+            float thickness = Mathf.Min(size.x, size.z);
+            // 생성기가 벽 재질을 창살에도 물려줄 수 있다. 이름을 모르는 조각은 두께가 있는 벽만 받는다.
+            return thickness >= 0.12f && size.y > thickness && Mathf.Max(size.x, size.z) >= 0.35f;
+        }
+
+        private static void Collect(Transform piece, bool windowGroup, IReadOnlyList<FacadeRun> runs, float floorY, Pieces target, FloorGenerator generator)
+        {
+            string name = piece.name;
+            // 교실의 Wall_Below_In은 실내 쪽 창턱 받침. 창틀·유리·난간·문짝도 외장 대상에서 빠진다.
+            if (!piece.gameObject.activeSelf || Starts(name, "Wall_Below_In_")) return;
+            bool sill = name == "Wall_Below" || Starts(name, "Wall_Below_") || (windowGroup && name == "Sill");
+            if (sill || Starts(name, "Wall_") || name == "Wall" || name == "Lintel" || Starts(name, "Lintel_") || (windowGroup && name == "Head") || HasWallMaterial(piece, generator))
+                AddWall(piece, sill, runs, floorY, target);
+        }
+
+        private static void AddWall(Transform piece, bool hasSill, IReadOnlyList<FacadeRun> runs, float floorY, Pieces target)
+        {
+            if (!piece.TryGetComponent<MeshRenderer>(out var renderer) || !renderer.enabled) return;
+            Bounds bounds = renderer.bounds;
+            // 최초 층에서 꺼진 2층 문도 준비한다. 생성기의 벽 상자는 월드 축에 평행하다.
+            if (!piece.gameObject.activeInHierarchy && piece.TryGetComponent<BoxCollider>(out var box))
+            {
+                Vector3 a = piece.TransformPoint(box.center - box.size * 0.5f);
+                Vector3 b = piece.TransformPoint(box.center + box.size * 0.5f);
+                bounds.SetMinMax(Vector3.Min(a, b), Vector3.Max(a, b));
+            }
+            // 계단참 벽은 반 층 아래까지 이어지지만 외장은 현재 층 바닥에서 끝난다.
+            float bottom = Mathf.Max(0f, bounds.min.y - floorY);
+            float top = Mathf.Min(FacadeKit.FloorHeight, bounds.max.y - floorY);
+            if (top <= bottom) return;
+            foreach (var run in runs)
+            {
+                int axis = run.AlongX ? 2 : 0;
+                int along = run.AlongX ? 0 : 2;
+                float thickness = bounds.size[axis];
+                float face = bounds.center[axis] + run.Outward * bounds.extents[axis];
+                // 격자 오차(최대 0.25m)와 벽 두께를 허용한다. 직각인 방 칸막이의 긴 면은 제외한다.
+                if (thickness > Mathf.Max(0.25f, bounds.size[along]) || thickness > 1.6f) continue;
+                float offset = (face - run.Line) * run.Outward;
+                if (offset < -0.3f || offset > thickness + 0.3f) continue;
+                float from = Mathf.Max(run.From, bounds.min[along]);
+                float to = Mathf.Min(run.To, bounds.max[along]);
+                if (to - from <= 0.01f) continue;
+
+                var edge = run;
+                edge.Line = face;
+                float mid = (from + to) * 0.5f;
+                float cap = hasSill ? Mathf.Min(0.075f, top - bottom) : 0f;
+                if (top - cap > bottom)
+                    AddBox(target.brickwork, edge, mid, to - from, bottom, top - cap, 0.04f);
+                if (hasSill)
+                    AddBox(target.sills, edge, mid, to - from, top - cap, top, 0.24f);
+                // facade_bay의 한 칸(3 × 3.6m)에서 창틀까지 담는 직사각형만 쓴다.
+                // 같은 월드 UV를 써서 위아래층과 정렬하고, 실제 벽 하나에 온전히 들어가는 창만 붙인다.
+                const float windowHalfWidth = 1.2f, windowBottom = 0.9f, windowTop = 2.7f;
+                if (!hasSill && bottom <= windowBottom && top >= windowTop)
+                {
+                    float firstCenter = (Mathf.Ceil((from + windowHalfWidth) / FacadeKit.Bay - 0.5f) + 0.5f) * FacadeKit.Bay;
+                    for (float center = firstCenter; center + windowHalfWidth <= to; center += FacadeKit.Bay)
+                    {
+                        var window = edge;
+                        window.From = center - windowHalfWidth;
+                        window.To = center + windowHalfWidth;
+                        target.windows.Add((window, face + edge.Outward * 0.05f, windowBottom, windowTop));
+                    }
+                }
+                // 홀 양옆의 긴 막힌 벽에도 위아래층과 같은 간격으로 벽돌 기둥을 돌출시킨다.
+                if (top - bottom < 2.6f || to - from < FacadeKit.Bay) continue;
+                const float width = 0.36f;
+                float first = Mathf.Ceil((from + width * 0.5f) / FacadeKit.Bay) * FacadeKit.Bay;
+                for (float bay = first; bay + width * 0.5f <= to; bay += FacadeKit.Bay)
+                    AddBox(target.brickwork, edge, bay, width, bottom + 0.015f, top - 0.015f, 0.13f);
+            }
+        }
+
+        private static void AddBox(List<(Vector3, Vector3)> boxes, FacadeRun edge, float mid, float length,
+            float bottom, float top, float depth)
+        {
+            var center = edge.Point(mid, (bottom + top) * 0.5f) + edge.Normal * (depth * 0.5f - 0.004f);
+            var size = edge.AlongX ? new Vector3(length, top - bottom, depth) : new Vector3(depth, top - bottom, length);
+            boxes.Add((center, size));
+        }
+
+        private static void Draw(Transform parent, Pieces pieces, Material brick, Material concrete, Material facade, List<Object> owned)
+        {
+            Show("BrickCladding", pieces.brickwork, brick);
+            Show("WindowSills", pieces.sills, concrete);
+            if (facade != null && pieces.windows.Count > 0)
+            {
+                var windows = FacadeKit.FacadeQuads("ClosedWallWindows (runtime)", pieces.windows);
+                owned.Add(windows);
+                FacadeKit.Show(parent, "ClosedWallWindows", windows, facade, baseMapOne: true);
+            }
+
+            void Show(string name, List<(Vector3, Vector3)> boxes, Material material)
+            {
+                if (boxes.Count == 0 || material == null) return;
+                var mesh = FacadeKit.CombineBoxesMeters(name + " (runtime)", boxes);
+                owned.Add(mesh);
+                FacadeKit.Show(parent, name, mesh, material, FacadeKit.MeterTiling(material));
+            }
         }
     }
 }

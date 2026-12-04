@@ -87,6 +87,9 @@ namespace NightPatrol.Run
         public Light CarLight => carLight;
         /// <summary>이번에 끈 조명 구역 (다시 켤 때·클리어 때 이것만 되돌림 — 정전 구역 등 원래 꺼져 있던 것은 그대로)</summary>
         public IReadOnlyList<LightZone> TurnedOff => turnedOff;
+        /// <summary>구역이 꺼질 때 나는 차단기 소리와 크기 (1층 엔딩에서 창에 불이 다시 켜질 때도 같은 소리)</summary>
+        public AudioClip ZoneClip => zoneClip;
+        public float ZoneVolume => zoneVolume;
         /// <summary>이 층 불을 아직 안 껐는지 (스위치가 있고, 클리어 전이고, 아직 안 껐음). 엘리베이터는 막지 않음</summary>
         public bool NotOutYet =>
             isActiveAndEnabled && switchRoot != null && switchRoot.gameObject.activeInHierarchy &&

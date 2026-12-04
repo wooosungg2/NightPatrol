@@ -74,6 +74,9 @@ namespace NightPatrol.Player
             else blockers.Remove(owner);
         }
 
+        /// <summary>지금 위아래 각도 (+ 아래, − 위)</summary>
+        public float Pitch => pitch;
+
         /// <summary>위아래 각도를 정면(0)으로 (순간이동 후)</summary>
         public void ResetPitch() => SetPitch(0f);
 

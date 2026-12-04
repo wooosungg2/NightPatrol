@@ -177,6 +177,37 @@ namespace NightPatrol.Tests
             Assert.AreEqual(70f, eye.fieldOfView, 1e-4f);
         }
 
+        // 12/03 사용자: 엔딩에서 걸어갈 때 발소리·위아래 흔들림이 없었음. 연출은 평소(2.6m/s)보다 느긋하게(1.2~1.3m/s) 걸어서
+        // 그 빠르기를 그대로 쓰면 흔들림이 반쯤이고 걸음도 1초에 한 번 → 1.3m/s면 평소 걷기와 같은 흔들림·초당 2걸음
+        [Test]
+        public void CutsceneWalk_AtAStroll_BobsAndStepsLikeNormalWalking()
+        {
+            Assert.AreEqual(settings.WalkSpeed, PlayerFeel.CutsceneFeelSpeed(PlayerFeel.CutsceneStrollSpeed, settings.WalkSpeed), 1e-4f);
+            Assert.AreEqual(settings.WalkSpeed / 2f, PlayerFeel.CutsceneFeelSpeed(PlayerFeel.CutsceneStrollSpeed / 2f, settings.WalkSpeed), 1e-4f,
+                "걸음을 떼고 멈출 때처럼 느리면 비례");
+            Assert.AreEqual(settings.WalkSpeed, PlayerFeel.CutsceneFeelSpeed(3f, settings.WalkSpeed), 1e-4f, "빨라도 걷기까지");
+            Assert.AreEqual(0f, PlayerFeel.CutsceneFeelSpeed(0f, settings.WalkSpeed));
+
+            float lowest = 0f;
+            for (int i = 0; i < 100; i++)   // 1초
+            {
+                feel.TickCutscene(settings, PlayerFeel.CutsceneStrollSpeed, true, Dt);
+                lowest = Mathf.Min(lowest, feel.Offset.y);
+            }
+            Assert.AreEqual(2f, feel.Steps, 1f, "초당 2걸음 (걸음마다 발소리)");
+            Assert.Less(lowest, -settings.BobHeight * 0.8f, "평소 걷기만큼 위아래로");
+            Assert.AreEqual(0f, feel.FovKick, "달리기가 아니라 시야는 그대로");
+        }
+
+        // 조작이 잠긴 채 다른 연출이 몸을 옮긴 빠르기: 수평만, 순간이동(초당 8m 넘게)은 0
+        [Test]
+        public void CarriedSpeed_IsTheFlatSpeed_AndIgnoresTeleports()
+        {
+            Assert.AreEqual(1.3f, PlayerFeel.CarriedSpeedFrom(Vector3.zero, new Vector3(0.013f, -0.5f, 0f), 0.01f), 1e-3f, "높이는 빼고");
+            Assert.AreEqual(0f, PlayerFeel.CarriedSpeedFrom(Vector3.zero, new Vector3(30f, 0f, 0f), 0.01f), "순간이동");
+            Assert.AreEqual(0f, PlayerFeel.CarriedSpeedFrom(Vector3.zero, Vector3.forward, 0f), "멈춘 시간");
+        }
+
         [Test]
         public void ResetFeel_PutsEverythingBackAtOnce()
         {

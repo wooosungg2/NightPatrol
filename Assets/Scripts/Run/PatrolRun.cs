@@ -23,6 +23,12 @@ namespace NightPatrol.Run
         [SerializeField] private PlayerMovement player;
         [Tooltip("비어 있으면 씬에서 찾는다")]
         [SerializeField] private FloorTasks tasks;
+        [Tooltip("전화 시각이 흐르는 빠르기: 실제 1분에 몇 분 (12/04 사용자: 빨리 → 10, 실제 6초에 1분). 1이면 실제 시간대로")]
+        [SerializeField, Min(0f)] private float clockSpeed = 10f;
+        [Tooltip("전화 시각: 한 층 내려올 때마다 더하는 분 (12/04 사용자: 1시간). 5층 00시에서 시작")]
+        [SerializeField, Min(0)] private int minutesPerFloor = 60;
+        [Tooltip("전화 시각: 마지막 층(1층)에 도착하면 멈추는 시각 (분, 자정부터. 12/04 사용자: 05:32 = 332). 그때까지 흐른 시각이 이보다 늦으면 그 시각. 1층 엔딩 휴대폰도 이 시각")]
+        [SerializeField, Min(0)] private int lastFloorClockMinutes = 5 * 60 + 32;
 
         private static readonly Func<bool> CanAct = () => PlayerControl.CanAct;
         private readonly List<int> failedFloors = new List<int>();
@@ -80,8 +86,12 @@ namespace NightPatrol.Run
         public FloorJudgment LastJudgment { get; private set; }
         /// <summary>근무 시간(초): 첫 층부터 흐른 시간. 일시정지 중에는 멈추고, 1층에 도착하면 더 가지 않는다</summary>
         public float PlaySeconds { get; private set; }
-        /// <summary>자정부터 흐른 시각(분) — 근무 시간 + 실패마다 30분 ("졸았다", 재미 보강 기획 07 5.2). 전화 상태 표시줄, 일지 제목(나중)</summary>
-        public int ClockMinutes => ClockMinutesOf(PlaySeconds, Attempt);
+        /// <summary>
+        /// 전화에 보이는 시각(분, 자정부터) — 근무 시간 × 10배 빠르기 + 실패마다 30분 ("졸았다", 재미 보강 기획 07 5.2) + 내려온 층마다 1시간 (12/04 사용자).
+        /// 1층(클리어)에 도착하면 멈추고, 05:32보다 이르면 05:32 (늦으면 그 시각). 1층 엔딩 휴대폰도 이 시각.
+        /// 전화 상태 표시줄·홈 큰 시계·사진·메시지·통화 기록이 쓴다
+        /// </summary>
+        public int ClockMinutes => ClockMinutesOf(PlaySeconds, Attempt, clockSpeed, step, IsCleared, minutesPerFloor, lastFloorClockMinutes);
         /// <summary>
         /// 사물 초기화 직후, FloorStarted 전. 점검 사물이 아니면서 층마다 처음 상태로 돌아가야 하는 것(조명 구역 등)은 여기서 되돌린다.
         /// 이상현상은 여기서 켜지 말 것 (FloorStarted에서).
@@ -166,8 +176,21 @@ namespace NightPatrol.Run
         }
 
         /// <summary>근무 시간(초)과 회차로 시각(분): 흐른 분 + 실패한 회차마다 30분</summary>
-        public static int ClockMinutesOf(float playSeconds, int attempt) =>
-            Mathf.FloorToInt(Mathf.Max(0f, playSeconds) / 60f) + 30 * Mathf.Max(0, attempt - 1);
+        public static int ClockMinutesOf(float playSeconds, int attempt) => ClockMinutesOf(playSeconds, attempt, 1f);
+
+        /// <summary>근무 시간(초)·빠르기(실제 1분에 흐르는 분)·회차로 시각(분): 흐른 분 × 빠르기 + 실패한 회차마다 30분</summary>
+        public static int ClockMinutesOf(float playSeconds, int attempt, float speed) =>
+            Mathf.FloorToInt(Mathf.Max(0f, playSeconds) * Mathf.Max(0f, speed) / 60f) + 30 * Mathf.Max(0, attempt - 1);
+
+        /// <summary>
+        /// 층까지 넣은 시각(분): 흐른 분 × 빠르기 + 실패마다 30분 + 첫 층에서 내려온 층 수(floorsDown) × minutesPerFloor.
+        /// 마지막 층에 도착했으면(cleared) lastFloorMinutes보다 이르지 않다 (늦으면 그 시각 그대로). 실패하면 첫 층으로 돌아가므로 층 몫도 처음부터
+        /// </summary>
+        public static int ClockMinutesOf(float playSeconds, int attempt, float speed, int floorsDown, bool cleared, int minutesPerFloor, int lastFloorMinutes)
+        {
+            int minutes = ClockMinutesOf(playSeconds, attempt, speed) + Mathf.Max(0, floorsDown) * Mathf.Max(0, minutesPerFloor);
+            return cleared ? Mathf.Max(minutes, lastFloorMinutes) : minutes;
+        }
 
         /// <summary>"00:31" (24시간, 하루를 넘기면 다시 00시)</summary>
         public static string ClockText(int minutes)

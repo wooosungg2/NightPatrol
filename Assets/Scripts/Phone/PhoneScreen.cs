@@ -38,6 +38,8 @@ namespace NightPatrol.Phone
         [SerializeField] private bool createDefaultApps = true;
         [Tooltip("화면 밝기 (1 = 그대로). 어두운 건물에서 눈부시면 낮춘다")]
         [SerializeField, Range(0.3f, 1f)] private float brightness = 0.9f;
+        [Tooltip("홈 화면 큰 시계 아래와 갤러리 사진 글에 층을 보여 줌 (12/04 사용자: 없앰 → 꺼짐). 꺼져 있으면 1층 엔딩 휴대폰도 시각만")]
+        [SerializeField] private bool showFloor = false;
 
         private sealed class HomeIcon
         {
@@ -109,10 +111,12 @@ namespace NightPatrol.Phone
             }
         }
 
-        /// <summary>화면 시각을 이 값(분, 자정부터)으로 고정 — 1층 엔딩 연출용 (05:42 → 00:00). null이면 근무 시각</summary>
+        /// <summary>화면 시각을 이 값(분, 자정부터)으로 고정 — 1층 엔딩 연출용 (05:32 → 00:00). null이면 근무 시각</summary>
         public int? ClockOverride { get; set; }
-        /// <summary>홈 화면 층 표시를 이 값으로 고정 — 1층 엔딩 연출용 (1층 → 5층). null이면 지금 층</summary>
+        /// <summary>홈 화면 층 표시를 이 값으로 고정 — 1층 엔딩 연출용 (1층 → 5층). null이면 지금 층. 층을 안 보여 주면(Show Floor 꺼짐) 화면에는 안 나옴</summary>
         public int? FloorOverride { get; set; }
+        /// <summary>층을 보여 주는지 (홈 큰 시계 아래·갤러리 사진 글). 12/04부터 기본은 숨김</summary>
+        public bool ShowsFloor => showFloor;
 
         private void Awake()
         {
@@ -431,7 +435,7 @@ namespace NightPatrol.Phone
             int rows = (gridCount + GridColumns - 1) / GridColumns;
             float clockTop = ClockTop(rows);
             bigClock.gameObject.SetActive(clockTop >= 0f);
-            floorLabel.gameObject.SetActive(clockTop >= 0f);
+            floorLabel.gameObject.SetActive(clockTop >= 0f && showFloor);
             if (clockTop >= 0f)
             {
                 bigClock.rectTransform.anchoredPosition = new Vector2(0f, -clockTop);
@@ -505,7 +509,7 @@ namespace NightPatrol.Phone
         {
             if (clock == null) return;
             var run = PatrolRun.Current;
-            int floor = FloorOverride ?? (run != null ? run.CurrentFloor : 0);
+            int floor = showFloor ? (FloorOverride ?? (run != null ? run.CurrentFloor : 0)) : 0;
             if (floor != shownFloor && floorLabel != null)
             {
                 shownFloor = floor;

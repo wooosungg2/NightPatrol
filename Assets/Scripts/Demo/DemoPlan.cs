@@ -32,32 +32,38 @@ namespace NightPatrol.Demo
     }
 
     /// <summary>
-    /// 최종 발표 시연 시나리오 (.ai/시연-시나리오.md 긴 판, 약 8분 30초). 이상현상은 엘리베이터에서 45m 안쪽 — 4층 427호 강의실만 북쪽 날개(약 80m, 사용자 지정).
-    /// 우는 아이·권투 글러브·자판기는 AnomalyManager 규칙대로 4·3층에만 둔다
+    /// 최종 발표 시연 시나리오의 전체 배치. 8분 30초 단축 동선은 Docs/시연_시나리오.md에 있다.
+    /// 우는 아이·자판기는 AnomalyManager 규칙대로 4·3층에만 둔다. 권투 글러브는 12/03 오후 사용자 지시로 2층 (유연주님 AnomalyManager는 2층에서
+    /// 뽑지 않지만 시연은 시스템이 직접 켜므로 켜짐, 최종 빌드는 그 규칙 그대로)
     /// </summary>
     public static class DemoPlan
     {
         /// <summary>5층에서 올려 둘 524호 블라인드 (창 다섯 중 가운데, 표 7번 줄 "{room} 블라인드 내리기")</summary>
         public const string Floor5Blind = "R24.Blind.03";
+        /// <summary>5층에서 열어 둘 동쪽 복도 끝 513호 문 (표 8번 줄, 일지 "513호 출입문 잠금 확인")</summary>
+        public const string Floor5OfficeDoor = "R13.Door.*";
 
         /// <summary>층별 기본 시나리오</summary>
         public static DemoFloor[] Default() => new[]
         {
-            // 5층: 이상현상 없음. 엘리베이터 바로 옆 동쪽 계단실 방화문 + 북쪽 날개 524호 블라인드(창 다섯 중 가운데).
-            // 12/03 사용자: 화장실 문 대신 524호까지 다녀오며 맵 전체를 한 번 보여 준다 (엘리베이터에서 약 80m).
-            // 524호 문은 잠겨 있어 E로 열고 들어가고, 나올 때 닫고 잠가야 엘리베이터 판정에 "미처리"가 남지 않는다
-            Floor(5, Array.Empty<string>(), Task(1, "StairE.Door.*"), Task(7, Floor5Blind)),
-            // 4층: 홀 북쪽 자판기 → 그 옆 쓰레기통 글러브 → 북쪽 날개 527호(게임에서 427호) 강의실 꾸밈 → 동쪽 끝 창밖 브로콜리. 엘리베이터 동쪽 517호(교수실) 문.
+            // 5층: 이상현상 없음. 엘리베이터 바로 옆 동쪽 계단실 방화문 + 동쪽 복도 끝 513호 문 + 북쪽 날개 524호 블라인드(창 다섯 중 가운데).
+            // 12/03 사용자: 화장실 문 대신 524호까지 다녀오며 맵 전체를 한 번 보여 준다 (엘리베이터에서 약 80m). 12/03 오후 사용자: 513호 문도 (엘리베이터에서 동쪽 18m).
+            // 점검 사항으로 뽑힌 문은 열린 채라 E로 닫고 한 번 더 E로 잠근다. 524호 문은 잠겨 있어 E로 열고 들어가고, 나올 때 닫고 잠가야
+            // 엘리베이터 판정에 "미처리"가 남지 않는다. 일지 순서는 표 순서 (방화문 → 524호 블라인드 → 513호 출입문)
+            Floor(5, Array.Empty<string>(), Task(1, "StairE.Door.*"), Task(7, Floor5Blind), Task(8, Floor5OfficeDoor)),
+            // 4층: 동쪽 끝 창밖 브로콜리 → 엘리베이터 동쪽 517호(게임에서 417호) 문 → 북쪽 날개 527호(게임에서 427호) 강의실 꾸밈.
+            // 12/03 오후 사용자: 자판기는 3층으로, 권투 글러브는 2층으로. 첫 이상현상(첫 회차 카메라 안내·외곽선)은 오래 보이는 브로콜리.
             // 12/02 사용자: 일지에 "427호 강의실 확인"을 적어 불빛이 새는 문 = 이상현상이 있는 방을 한 번 보여 준다 (2층 204호는 일지 없이 스스로 알아챔).
             // 강의실 이상현상은 03·04·27·28호에만 있음 (처음 말한 425호에는 없어서 사용자가 27호로 정함). 2층 504호와 다른 방
-            Floor(4, new[] { "VendingMachineAnomaly", "BoxingGloveAnomaly", "527", "PlantReplaceAnomaly" }, new[] { "527" },
-                Task(8, "R17.Door.*")),
-            // 3층: 홀 남쪽 우는 아이 → 복도 북쪽 안내판 → 521호 모니터 글리치 → 502호 앞 복도 파란 소화전 벨. 521호 예외 지시 (교탁 모니터는 켜 둘 것).
+            Floor(4, new[] { "PlantReplaceAnomaly", "527" }, new[] { "527" }, Task(8, "R17.Door.*")),
+            // 3층: 홀 남쪽 우는 아이 → 홀 북쪽 자판기 (12/03 오후 사용자: 4층에서 옮김. 송지우님 3층 정전 구역이라 어두운 쪽) → 복도 북쪽 안내판 →
+            // 521호 모니터 글리치 → 502호 앞 복도 파란 소화전 벨. 521호 예외 지시 (교탁 모니터는 켜 둘 것).
             // 천장 의자는 씬에서 524호(북쪽 날개 끝, 약 90m)로 바뀌어 있어 시연 동선에서 뺌
-            Floor(3, new[] { "CryingChild_Anomaly", "SafetySignAnomaly", "GlitchMonitorAnomaly_01", "BellColorAnomaly" },
+            Floor(3, new[] { "CryingChild_Anomaly", "VendingMachineAnomaly", "SafetySignAnomaly", "GlitchMonitorAnomaly_01", "BellColorAnomaly" },
                 Task(13, "R21.Monitor.31")),
-            // 2층: 홀 북쪽 창밖 고래 → 504호 강의실 꾸밈. 가는 길의 520호 문 (계란 프라이는 12/02 사용자 지시로 뺌)
-            Floor(2, new[] { "WhaleAnomaly", "504" }, Task(9, "R20.Door.*")),
+            // 2층: 홀 북쪽 창 아래 분리수거함 권투 글러브 (12/03 오후 사용자: 4층에서 옮김, 고래를 찍으러 창에 다가가면 2m 안에서 튀어나와 알아챔) →
+            // 창밖 고래 → 504호 강의실 꾸밈. 가는 길의 520호 문 (계란 프라이는 12/02 사용자 지시로 뺌)
+            Floor(2, new[] { "BoxingGloveAnomaly", "WhaleAnomaly", "504" }, Task(9, "R20.Door.*")),
         };
 
         /// <summary>그 층의 시나리오 (없으면 null)</summary>

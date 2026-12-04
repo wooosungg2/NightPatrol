@@ -31,6 +31,89 @@ namespace NightPatrol.Exterior
         /// <summary>창 그림 한 칸의 폭 (m) — 생성기의 Facade·M_Gen_Facade(3m × 3.6m에 창 하나)와 같은 값</summary>
         public const float Bay = 3f;
 
+        // 계단실은 중간참 때문에 현재 높이의 바닥 판이 방의 절반밖에 덮지 않는다.
+        // 천장으로 평면 윤곽을 보충하고, 바닥 위아래에 걸친 실제 계단창은 외벽에서 비울 수 있게 남긴다.
+        internal static List<Bounds> StairWindows(Transform root, List<Rect> slabs, float floorY)
+        {
+            var windows = new List<Bounds>();
+            if (root == null) return windows;
+            foreach (Transform room in root)
+            {
+                var stairs = room.Find("Stairwell");
+                if (stairs == null) continue;
+                var ceiling = room.Find("Ceiling")?.GetComponent<MeshRenderer>();
+                if (ceiling != null && slabs != null)
+                {
+                    var b = ceiling.bounds;
+                    slabs.Add(Rect.MinMaxRect(b.min.x, b.min.z, b.max.x, b.max.z));
+                }
+                var glass = stairs.Find("Window/Glass")?.GetComponent<MeshRenderer>();
+                if (glass == null) continue;
+                var opening = glass.bounds;
+                opening.center -= Vector3.up * floorY;
+                windows.Add(opening);
+            }
+            return windows;
+        }
+
+        // 아래층 외벽의 윗단 또는 현재 층 인방의 아랫단을 계단창에 맞춰 나눈다.
+        internal static IEnumerable<(FacadeRun run, float limit)> SplitAtStairWindows(
+            FacadeRun edge, IReadOnlyList<Bounds> windows, float height, bool below)
+        {
+            const float frame = 0.06f;
+            // 유리는 벽 두께 가운데에 있고 외벽선에는 0.5m 윤곽 격자의 반 칸 오차가 있을 수 있다.
+            const float halfCell = 0.25f;
+            const float outerFaceTolerance = 0.45f;
+            int along = edge.AlongX ? 0 : 2;
+            int across = edge.AlongX ? 2 : 0;
+            List<(float from, float to, float limit)> clips = null;
+            if (windows != null)
+            {
+                foreach (var window in windows)
+                {
+                    if (window.size[across] >= window.size[along]) continue;
+                    float faceDistance = (edge.Line - window.center[across]) * edge.Outward;
+                    if (faceDistance < -window.extents[across] - halfCell ||
+                        faceDistance > outerFaceTolerance + window.extents[across]) continue;
+
+                    float from = Mathf.Max(edge.From, window.min[along] - frame);
+                    float to = Mathf.Min(edge.To, window.max[along] + frame);
+                    float limit = below ? window.min.y - frame : window.max.y + frame;
+                    if (from >= to || (below ? limit >= height : limit <= height)) continue;
+                    if (clips == null) clips = new List<(float, float, float)>();
+                    clips.Add((from, to, limit));
+                }
+            }
+            if (clips == null)
+            {
+                yield return (edge, height);
+                yield break;
+            }
+
+            // 창이 겹치거나 외벽 끝에서 잘려도 같은 구간을 두 번 그리지 않는다.
+            float cursor = edge.From;
+            while (cursor < edge.To)
+            {
+                float end = edge.To;
+                float limit = height;
+                foreach (var clip in clips)
+                {
+                    if (clip.to <= cursor) continue;
+                    if (clip.from > cursor) end = Mathf.Min(end, clip.from);
+                    else
+                    {
+                        end = Mathf.Min(end, clip.to);
+                        limit = below ? Mathf.Min(limit, clip.limit) : Mathf.Max(limit, clip.limit);
+                    }
+                }
+                var slice = edge;
+                slice.From = cursor;
+                slice.To = end;
+                yield return (slice, limit);
+                cursor = end;
+            }
+        }
+
         /// <summary>
         /// 바닥 판 사각형들(x, z)의 바깥 윤곽선. cell 크기 격자에 칠하고, close칸만큼 메웠다 깎아(닫기) 문 자리·빠진 판 같은
         /// 작은 틈을 메운 뒤, 안과 밖이 바뀌는 칸 경계를 이어 선으로 만든다. minLength보다 짧은 선은 뺀다

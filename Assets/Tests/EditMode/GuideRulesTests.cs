@@ -99,7 +99,7 @@ namespace NightPatrol.Tests
             StringAssert.Contains("<b>Q</b></color> 휴대폰 → 휠로 카메라", GuideRules.Text(GuideStep.Camera, "Tab", "Q", "E"), "키 이름은 강조 색");
             StringAssert.Contains("<b>E</b></color> 길게", GuideRules.Text(GuideStep.Elevator, "Tab", "Q", "-"), "키를 모르면(-) 기본 키");
             StringAssert.Contains("찍은 이상현상은 사라집니다", GuideRules.Text(GuideStep.Shutter, "Tab", "Q", "E"));
-            StringAssert.Contains("엘리베이터로 돌아가 다음 층으로 내려가세요", GuideRules.Text(GuideStep.ElevatorReady, "Tab", "Q", "E"));
+            StringAssert.Contains("엘리베이터로 돌아가세요", GuideRules.Text(GuideStep.ElevatorReady, "Tab", "Q", "E"));
             Assert.AreEqual(string.Empty, GuideRules.Text(GuideStep.None, "Tab", "Q", "E"));
             foreach (var step in new[] { GuideStep.Journal, GuideStep.Elevator, GuideStep.Camera, GuideStep.Shutter, GuideStep.ElevatorReady, GuideStep.LightsOut })
                 Assert.AreEqual(1, GuideRules.Text(step, "Tab", "Q", "E").Split('\n').Length - 1, $"{step}: 두 줄");

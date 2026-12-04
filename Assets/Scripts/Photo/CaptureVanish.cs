@@ -107,29 +107,22 @@ namespace NightPatrol.Photo
             {
                 if (anomaly == null) continue;
                 PhotoSubjects.VisibleParts(anomaly, renderers, markers);
-                if (!TryBounds(renderers, markers, out var bounds)) continue;
-                float raw = bounds.extents.magnitude;
                 var vanish = new Vanish
                 {
                     Source = anomaly,
-                    Center = bounds.center,
                     Seconds = Mathf.Max(0.05f, seconds),
-                    Pull = Pull(raw),
                 };
+                if (!CopyParts(vanish, out var bounds)) continue;
+                float raw = bounds.extents.magnitude;
+                vanish.Center = bounds.center;
+                vanish.Pull = Pull(raw);
                 vanish.Spin = SpinDegrees * vanish.Pull;
                 Vector3 toViewer = viewer - bounds.center;
                 float distance = toViewer.magnitude;
                 vanish.Shift = distance > 0.001f ? toViewer / distance * Mathf.Max(0.01f, 0.004f * distance) : Vector3.zero;
 
-                foreach (var renderer in renderers)
-                {
-                    vanish.Sources.Add(renderer);
-                    if (vanish.Parts.Count >= MaxParts) continue;
-                    var part = Copy(renderer, Runner().transform);
-                    if (part == null) continue;
+                foreach (var part in vanish.Parts)
                     part.Offset = part.Copy.position - vanish.Center;
-                    vanish.Parts.Add(part);
-                }
                 // 끄기 전 모습: 끈 뒤에 새로 보이는 것(되돌아온 정상 물체)을 HoldBack이 찾게
                 PhotoSubjects.ChangeableRenderers(anomaly, vanish.Watched);
                 foreach (var renderer in vanish.Watched)
@@ -267,17 +260,29 @@ namespace NightPatrol.Photo
             return false;
         }
 
-        private static bool TryBounds(List<Renderer> parts, List<Vector3> points, out Bounds bounds)
+        private static bool CopyParts(Vanish vanish, out Bounds bounds)
         {
             bounds = default;
             bool any = false;
-            foreach (var renderer in parts)
+            foreach (var renderer in renderers)
             {
                 if (renderer == null) continue;
-                if (any) bounds.Encapsulate(renderer.bounds);
-                else { bounds = renderer.bounds; any = true; }
+                vanish.Sources.Add(renderer);
+                var partBounds = renderer.bounds;
+                if (vanish.Parts.Count < MaxParts)
+                {
+                    var part = Copy(renderer, Runner().transform);
+                    if (part != null)
+                    {
+                        vanish.Parts.Add(part);
+                        // 스킨의 애니메이션 전체 범위 대신 셔터를 누른 자세의 중심으로 모은다.
+                        if (part.OwnedMesh != null) partBounds = part.Copy.GetComponent<MeshRenderer>().bounds;
+                    }
+                }
+                if (any) bounds.Encapsulate(partBounds);
+                else { bounds = partBounds; any = true; }
             }
-            foreach (var point in points)
+            foreach (var point in markers)
             {
                 if (any) bounds.Encapsulate(point);
                 else { bounds = new Bounds(point, Vector3.zero); any = true; }
@@ -306,7 +311,9 @@ namespace NightPatrol.Photo
                 {
                     if (skinned.sharedMesh == null || !skinned.sharedMesh.isReadable) return null;
                     owned = new Mesh { name = skinned.sharedMesh.name + " (사라짐)" };
-                    skinned.BakeMesh(owned);
+                    // 복제본 Transform에 원본 배율을 적용하므로 메시는 배율을 보정한 좌표로 받는다.
+                    skinned.BakeMesh(owned, useScale: true);
+                    owned.RecalculateBounds();
                     go = new GameObject(source.name + " (사라짐)");
                     go.AddComponent<MeshFilter>().sharedMesh = owned;
                     CopyLook(source, go.AddComponent<MeshRenderer>());

@@ -11,18 +11,28 @@ namespace NightPatrol.Audio
     /// 이름 붙인 소리 묶음을 코드에서 Play("열림")으로 낸다. 언제 낼지는 그 사물 코드가 정한다.
     /// 층이 시작되는 동안(사물 초기화·점검 항목 만들기)과 씬을 막 불러온 순간에는 내지 않는다 — 층마다 모든 문이 한꺼번에 울리지 않게.
     /// 파일이 비어 있는 묶음은 조용하다. 전체 소리 크기와 일시정지는 ESC 메뉴를 따른다 (AudioListener).
+    /// 화면 캔버스(HUD) 아래에 붙일 때는 Play 2D를 켠다 (그 자리는 화면 좌표라 3D면 안 들림 — 12/04 엘리베이터 소리).
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class SoundEmitter : MonoBehaviour
     {
-        /// <summary>코드 없이 저절로 울릴 시스템 연출 순간 (층 이동 연출, FloorTransition)</summary>
+        /// <summary>
+        /// 코드 없이 저절로 울릴 시스템 연출 순간 (층 이동 연출, FloorTransition). 한 번 내려갈 때 순서:
+        /// 하행 시작 → 문 닫히기 시작 → (다 닫히면) 출발 → 도착 → 문 열리기 시작. 프리팹에 숫자로 저장되므로 뒤에만 덧붙인다
+        /// </summary>
         public enum Moment
         {
             None,
-            /// <summary>하행 연출 시작 (버튼·문 닫힘·구동음)</summary>
+            /// <summary>하행 연출 시작 (E 길게, 문이 닫히기 시작하기 바로 전)</summary>
             DescendStarted,
             /// <summary>하행 성공으로 도착, "N층"을 띄우기 직전 (띵)</summary>
             Arrived,
+            /// <summary>엘리베이터 문이 닫히기 시작 (하행 연출만. 퇴근 때 멀리서 닫히는 문은 조용함)</summary>
+            DoorsClosing,
+            /// <summary>문이 다 닫힌 뒤 칸이 출발 (덜크덩)</summary>
+            RideStarted,
+            /// <summary>도착한 뒤 문이 열리기 시작</summary>
+            DoorsOpening,
         }
 
         [Serializable]
@@ -36,7 +46,7 @@ namespace NightPatrol.Audio
             [Range(0f, 1f)] public float volume = 1f;
             [Tooltip("높낮이를 이만큼 무작위로 (0.05 = ±5%, 반복이 덜 거슬리게). 0이면 늘 원래 높이 (띵처럼 늘 같아야 하는 소리)")]
             [Range(0f, 0.3f)] public float pitchJitter = 0.05f;
-            [Tooltip("코드 없이 저절로 울릴 순간 (엘리베이터: 하행 시작·도착). None이면 Play로만")]
+            [Tooltip("코드 없이 저절로 울릴 순간 (엘리베이터: 하행 시작·문 닫힘·출발·도착·문 열림). None이면 Play로만")]
             public Moment playOn = Moment.None;
         }
 
@@ -46,6 +56,8 @@ namespace NightPatrol.Audio
         [SerializeField, Min(0.1f)] private float fullVolumeDistance = 1f;
         [Tooltip("이 거리(m)부터 안 들림. 그 사이는 멀수록 작아짐 (벽은 막지 않음)")]
         [SerializeField, Min(0.2f)] private float silentDistance = 20f;
+        [Tooltip("켜면 방향·거리 없이 어디서나 같은 크기 (2D). HUD처럼 화면 캔버스 아래에 붙일 때 — 그 자리는 화면 좌표(플레이어에서 수백 m)라 3D면 안 들림")]
+        [SerializeField] private bool play2D;
 
         private readonly HashSet<string> warnedNames = new HashSet<string>();
         private AudioSource[] sources = new AudioSource[0];   // 묶음마다 하나 (높낮이가 서로 섞이지 않게)
@@ -106,25 +118,35 @@ namespace NightPatrol.Audio
             if (transition == null) transition = UnityEngine.Object.FindAnyObjectByType<FloorTransition>();
             if (transition == null) return;
             transition.DescendStarted += OnDescendStarted;
+            transition.DoorsClosing += OnDoorsClosing;
+            transition.RideStarted += OnRideStarted;
             transition.Arrived += OnArrived;
+            transition.DoorsOpening += OnDoorsOpening;
         }
 
         private void OnDisable()
         {
             if (transition == null) return;
             transition.DescendStarted -= OnDescendStarted;
+            transition.DoorsClosing -= OnDoorsClosing;
+            transition.RideStarted -= OnRideStarted;
             transition.Arrived -= OnArrived;
+            transition.DoorsOpening -= OnDoorsOpening;
         }
 
         /// <summary>도착할 때 하행 소리(운행음이 도착보다 길 때)를 줄여 끄는 시간(초)</summary>
         public const float ArrivalFadeSeconds = 0.35f;
 
         private void OnDescendStarted() => PlayMoment(Moment.DescendStarted);
+        private void OnDoorsClosing() => PlayMoment(Moment.DoorsClosing);
+        private void OnRideStarted() => PlayMoment(Moment.RideStarted);
+        private void OnDoorsOpening() => PlayMoment(Moment.DoorsOpening);
 
-        // 도착: 아직 나는 하행 소리는 줄여 끄고(파일이 운행보다 길어도 띵과 겹치지 않게) 도착 소리
+        // 도착: 아직 나는 하행·출발 소리는 줄여 끄고(파일이 운행보다 길어도 띵과 겹치지 않게) 도착 소리
         private void OnArrived(int floor)
         {
             FadeOutMoment(Moment.DescendStarted, ArrivalFadeSeconds);
+            FadeOutMoment(Moment.RideStarted, ArrivalFadeSeconds);
             PlayMoment(Moment.Arrived);
         }
 
@@ -210,7 +232,7 @@ namespace NightPatrol.Audio
         {
             var source = gameObject.AddComponent<AudioSource>();
             source.playOnAwake = false;
-            source.spatialBlend = 1f;      // 3D: 방향·거리
+            source.spatialBlend = play2D ? 0f : 1f;   // 3D: 방향·거리 / 2D: 어디서나 같은 크기 (HUD)
             source.dopplerLevel = 0f;      // 걸을 때 높낮이가 출렁이지 않게
             source.rolloffMode = AudioRolloffMode.Linear;
             source.minDistance = fullVolumeDistance;

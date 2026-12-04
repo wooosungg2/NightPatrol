@@ -21880,7 +21880,6 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 74785912}
-  - component: {fileID: 74785911}
   m_Layer: 0
   m_Name: FriedEggRoot
   m_TagString: Untagged
@@ -21888,18 +21887,6 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!114 &74785911
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 74785910}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: a8388e861401d464ea367b7166af9e89, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: NightPatrol::FriedEggDripPreview
 --- !u!4 &74785912
 Transform:
   m_ObjectHideFlags: 0
@@ -43845,7 +43832,6 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 146819746}
-  - component: {fileID: 146819747}
   m_Layer: 0
   m_Name: ClassroomAnomalyRandomManager
   m_TagString: Untagged
@@ -43868,18 +43854,6 @@ Transform:
   m_Children: []
   m_Father: {fileID: 1008274700}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!114 &146819747
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 146819745}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 0bb9996112445a04db782f251498838b, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::ClassroomAnomalyRandomManager
 --- !u!1 &147034661
 GameObject:
   m_ObjectHideFlags: 0
@@ -165553,7 +165527,7 @@ MonoBehaviour:
   groundExit:
     enabled: 1
     endingWalk: 1
-    endingWalkSpeed: 1.2
+    endingWalkSpeed: 1.85
     desks: 1
     deskDoorClearance: 0.9
     deskPitch: 0.8
@@ -165897,7 +165871,7 @@ MonoBehaviour:
     - {fileID: 1025615157}
     hide:
     - {fileID: 1238080304}
-    - {fileID: 2115888068}
+    - {fileID: 1257568626}
 --- !u!114 &541806432
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -165913,14 +165887,14 @@ MonoBehaviour:
   duration: 12
   startDelay: 1
   sunFrom: {x: 1, y: 0, z: 0}
-  sunElevation: {x: -4, y: 9}
-  sunIntensity: 1.4
+  sunElevation: {x: -6, y: 3}
+  sunIntensity: 0.35
   sunStart: {r: 1, g: 0.45, b: 0.25, a: 1}
   sunEnd: {r: 1, g: 0.84, b: 0.68, a: 1}
-  dawnSkyTint: {r: 0.62, g: 0.6, b: 0.68, a: 1}
-  dawnExposure: 1.25
-  dawnAtmosphere: 1.1
-  dawnAmbient: {r: 0.56, g: 0.52, b: 0.5, a: 1}
+  dawnSkyTint: {r: 0.42, g: 0.46, b: 0.58, a: 1}
+  dawnExposure: 0.42
+  dawnAtmosphere: 0.9
+  dawnAmbient: {r: 0.3, g: 0.31, b: 0.34, a: 1}
   morningLoop: {fileID: 0}
   morningVolume: 0.4
 --- !u!114 &541806433
@@ -191320,7 +191294,7 @@ MonoBehaviour:
   - {x: 51.366665, y: 0, z: 15.12}
   exitDoor: {fileID: 1270208102}
   openDistance: 2.5
-  walkSpeed: 1.2
+  walkSpeed: 1.85
   turnSpeed: 120
   pause: 0.6
   lookDown: 4
@@ -374011,6 +373985,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: NightPatrol::NightPatrol.GroundExit
   exitZ: 2.7
   halfWidth: 3.2
+  farBoundary: {fileID: 495946539}
 --- !u!1 &1201033687
 GameObject:
   m_ObjectHideFlags: 0
@@ -686246,6 +686221,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: NightPatrol::NightPatrol.GroundExit
   exitZ: 1.4000001
   halfWidth: 2.680001
+  farBoundary: {fileID: 695484351}
 --- !u!1 &2138531316
 GameObject:
   m_ObjectHideFlags: 0

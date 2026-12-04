@@ -17,7 +17,8 @@ namespace NightPatrol
 		[Tooltip("층 루트 기준 경유점 (엘리베이터 앞 → 출구 앞 → 바깥)")] [SerializeField] private Vector3[] path;
 		[Tooltip("열고 지나갈 출구 문")] [SerializeField] private Door exitDoor;
 		[Tooltip("이 거리 안으로 들어오면 문을 엶(m)")] [SerializeField] private float openDistance = 2.5f;
-		[SerializeField] private float walkSpeed = 1.2f;
+		internal const float DefaultWalkSpeed = 1.85f;
+		[SerializeField] private float walkSpeed = DefaultWalkSpeed;
 		[Tooltip("방향을 트는 빠르기 (도/초)")] [SerializeField] private float turnSpeed = 120f;
 		[Tooltip("문이 열린 뒤·나가기 전 잠깐 멈춤(초)")] [SerializeField] private float pause = 0.6f;
 		[Tooltip("시선 아래로 (도)")] [SerializeField] private float lookDown = 4f;
@@ -25,6 +26,7 @@ namespace NightPatrol
 		PatrolRun run;
 		FloorTransition transition;
 		Coroutine routine;
+		public bool IsWalking => routine != null;
 
 		public void Setup(Vector3[] points, Door door, float speed)
 		{
@@ -97,6 +99,8 @@ namespace NightPatrol
 			}
 			yield return new WaitForSeconds(pause);
 			if (transition != null && !transition.IsBusy) transition.EndShift();
+			// 퇴근 연출(FloorTransition)이 자기 잠금으로 넘겨받는다. 정문 밖에서 휴대폰을 본 뒤 다시 걷게 하려면 이 잠금이 남아 있으면 안 됨 (12/04)
+			pc.Lock(this, false);
 			routine = null;
 		}
 
