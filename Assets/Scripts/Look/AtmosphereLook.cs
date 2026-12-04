@@ -46,6 +46,8 @@ namespace NightPatrol.Look
 		[SerializeField] private Color fogColor = new Color(0.17f, 0.18f, 0.16f);
 		[Tooltip("세기 1일 때 안개 시작·끝 거리 (m). 세기가 클수록 가까워짐")]
 		[SerializeField] private Vector2 fogRange = new Vector2(9f, 32f);
+		[Tooltip("안개에 쓰는 세기의 상한. 색 변화는 아래층에서 더 강하게 주되, 안개는 2층 이상현상(창밖 고래·권투 글러브)이 가려지지 않게 이 값에서 멈춤 (12/04)")]
+		[SerializeField, Min(0.3f)] private float fogStrengthCap = 1.3f;
 		[Tooltip("1층 광장의 어스름한 청회색 안개 (12/04 사용자: 엔딩이 너무 밝음 → 어둡게). 정문 밖을 걸으면 EndingWindows가 밤 안개로 이어 받음")]
 		[SerializeField] private Color endingFogColor = new Color(0.1f, 0.11f, 0.14f);
 		[Tooltip("1층 광장에서 안개가 시작하고 시야가 완전히 흐려지는 거리 (m)")]
@@ -208,8 +210,8 @@ namespace NightPatrol.Look
 				if (run != null && run.IsCleared)
 				{
 					// 도착할 때 남아 있던 복도 안개가 걷히며 광장의 먼 배경만 흐려진다.
-					float last = Mathf.Max(lastFloorStrength, 0.3f);
-					float corridor = Mathf.Clamp01(s / last);
+					float last = Mathf.Max(Mathf.Min(lastFloorStrength, fogStrengthCap), 0.3f);
+					float corridor = Mathf.Clamp01(Mathf.Min(s, fogStrengthCap) / last);
 					float near = Mathf.Lerp(endingFogRange.x, fogRange.x / last, corridor);
 					float far = Mathf.Lerp(endingFogRange.y, fogRange.y / last, corridor);
 					RenderSettings.fog = true;
@@ -225,8 +227,9 @@ namespace NightPatrol.Look
 				{
 					RenderSettings.fogMode = FogMode.Linear;
 					RenderSettings.fogColor = fogColor;
-					float near = Mathf.Max(1f, fogRange.x / Mathf.Max(0.3f, s));
-					float far = Mathf.Max(near + 2f, fogRange.y / Mathf.Max(0.3f, s));
+					float fs = Mathf.Clamp(s, 0.3f, fogStrengthCap);
+					float near = Mathf.Max(1f, fogRange.x / fs);
+					float far = Mathf.Max(near + 2f, fogRange.y / fs);
 					RenderSettings.fogStartDistance = near;
 					RenderSettings.fogEndDistance = far;
 				}
