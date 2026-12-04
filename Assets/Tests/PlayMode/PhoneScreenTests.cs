@@ -479,7 +479,36 @@ namespace NightPatrol.Tests
             yield return null;
             Assert.AreEqual("00:30", Text("StatusBar/Clock").text);
             Assert.AreEqual("00:30", Text("Home/BigClock").text, "앱 격자가 비면 큰 시계");
-            Assert.AreEqual("5층", Text("Home/Floor").text);
+            Assert.AreEqual(string.Empty, Text("Home/Floor").text, "12/04: 층은 안 보여 줌");
+            run.JumpBy(1);   // 12/04: 층마다 1시간
+            yield return null;
+            Assert.AreEqual("01:30", Text("StatusBar/Clock").text, "4층 = 1시간 뒤");
+            run.JumpBy(3);   // 1층 도착
+            yield return null;
+            Assert.AreEqual("05:32", Text("StatusBar/Clock").text, "1층은 05:32");
+        }
+
+        // 12/04 사용자 "핸드폰에 층 표시 없애": 홈 큰 시계 아래 층은 기본 숨김 (1층 엔딩이 층을 고정해도). Show Floor를 켜면 다시 보임
+        [UnityTest]
+        public IEnumerator Floor_IsHiddenByDefault_AndShownWhenTurnedOn()
+        {
+            yield return MakePhone(true);
+            yield return null;
+            Assert.IsFalse(screen.ShowsFloor);
+            Assert.IsFalse(Text("Home/Floor").gameObject.activeSelf, "층 표시 없음");
+            Assert.AreEqual(string.Empty, Text("Home/Floor").text);
+            screen.FloorOverride = 1;   // 엔딩 연출이 층을 고정해도
+            yield return null;
+            Assert.AreEqual(string.Empty, Text("Home/Floor").text, "엔딩에서도 시각만");
+
+            typeof(PhoneScreen).GetField("showFloor", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(screen, true);
+            typeof(PhoneScreen).GetField("iconsDirty", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(screen, true);
+            yield return null;
+            Assert.IsTrue(Text("Home/Floor").gameObject.activeSelf, "켜면 보임");
+            Assert.AreEqual("1층", Text("Home/Floor").text, "엔딩이 고정한 층");
+            screen.FloorOverride = null;
+            yield return null;
+            Assert.AreEqual("5층", Text("Home/Floor").text, "평소엔 지금 층");
         }
 
         [UnityTest]

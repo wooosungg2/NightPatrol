@@ -17,7 +17,8 @@ namespace NightPatrol
 		[Tooltip("층 루트 기준 경유점 (엘리베이터 앞 → 출구 앞 → 바깥)")] [SerializeField] private Vector3[] path;
 		[Tooltip("열고 지나갈 출구 문")] [SerializeField] private Door exitDoor;
 		[Tooltip("이 거리 안으로 들어오면 문을 엶(m)")] [SerializeField] private float openDistance = 2.5f;
-		[SerializeField] private float walkSpeed = 1.2f;
+		internal const float DefaultWalkSpeed = 1.85f;
+		[SerializeField] private float walkSpeed = DefaultWalkSpeed;
 		[Tooltip("방향을 트는 빠르기 (도/초)")] [SerializeField] private float turnSpeed = 120f;
 		[Tooltip("문이 열린 뒤·나가기 전 잠깐 멈춤(초)")] [SerializeField] private float pause = 0.6f;
 		[Tooltip("시선 아래로 (도)")] [SerializeField] private float lookDown = 4f;
@@ -25,6 +26,7 @@ namespace NightPatrol
 		PatrolRun run;
 		FloorTransition transition;
 		Coroutine routine;
+		public bool IsWalking => routine != null;
 
 		public void Setup(Vector3[] points, Door door, float speed)
 		{
@@ -48,13 +50,17 @@ namespace NightPatrol
 
 		IEnumerator Play()
 		{
-			// 화면이 아직 어두울 때 첫 지점(엘리베이터 밖) 쪽을 미리 보게 한다.
-			// 엘리베이터에 타면 보통 안쪽 벽을 보고 서 있어서, 그대로 걸으면 뒤로 180° 돈 뒤 복도에서 또 90°씩 돌아 '한 바퀴' 도는 것처럼 보임
+			// 도착 연출(엘리베이터 운행·문 열림)이 끝나기 전에 첫 지점(엘리베이터 밖) 쪽을 보게 한다.
+			// 엘리베이터에 타면 보통 안쪽 벽을 보고 서 있어서, 그대로 걸으면 뒤로 180° 돈 뒤 복도에서 또 90°씩 돌아 '한 바퀴' 도는 것처럼 보임.
+			// 12/02부터 층 이동에 검은 화면이 없어서(닫힌 칸 안에서 덜컹거리며 운행) 한 번에 돌리면 튀어 보이므로 turnSpeed로 천천히 돌아선다
 			var early = PlayerControl.Current;
-			if (early != null) FaceToward(early.transform, transform.TransformPoint(path[0]));
-
-			// 도착 연출(밝아짐·엘리베이터 문 열림)이 끝날 때까지
-			while (transition != null && transition.IsBusy) yield return null;
+			Vector3 first = transform.TransformPoint(path[0]);
+			while (transition != null && transition.IsBusy)
+			{
+				if (early != null) TurnToward(early.transform, first, turnSpeed * Time.deltaTime);
+				yield return null;
+			}
+			if (early != null) FaceToward(early.transform, first);
 			var pc = PlayerControl.Current;
 			if (pc == null) yield break;
 			pc.Lock(this, true);
@@ -93,7 +99,16 @@ namespace NightPatrol
 			}
 			yield return new WaitForSeconds(pause);
 			if (transition != null && !transition.IsBusy) transition.EndShift();
+			// 퇴근 연출(FloorTransition)이 자기 잠금으로 넘겨받는다. 정문 밖에서 휴대폰을 본 뒤 다시 걷게 하려면 이 잠금이 남아 있으면 안 됨 (12/04)
+			pc.Lock(this, false);
 			routine = null;
+		}
+
+		static void TurnToward(Transform t, Vector3 target, float maxDegrees)
+		{
+			Vector3 to = target - t.position; to.y = 0f;
+			if (to.sqrMagnitude < 0.01f) return;
+			t.rotation = Quaternion.RotateTowards(t.rotation, Quaternion.LookRotation(to.normalized, Vector3.up), maxDegrees);
 		}
 
 		static void FaceToward(Transform t, Vector3 target)

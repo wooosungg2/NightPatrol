@@ -94,7 +94,7 @@ namespace NightPatrol.Tests
                 DevBuildPlan.Summary(false, scenes, "StandaloneWindows64", "Builds/x/NightPatrol.exe", 0, TimeSpan.FromSeconds(2), 3));
         }
 
-        // 00_12: 메뉴 Night Patrol → 발표용 빌드 (일반 빌드: "Development Build" 글씨·개발자 도구 없음)
+        // 00_12: 메뉴 Night Patrol → 최종 빌드 (일반 빌드: "Development Build" 글씨·개발자 도구 없음). 12/02에 "발표용 빌드"에서 이름을 바꿈
         [Test]
         public void ReleaseBuild_HasItsOwnFolderAndSummary()
         {
@@ -102,9 +102,25 @@ namespace NightPatrol.Tests
             var taken = new HashSet<string> { "Builds/2026-10-12_0705_release" };
             Assert.AreEqual("Builds/2026-10-12_0705_release_2",
                 DevBuildPlan.OutputFolder(Now, "Builds", taken.Contains, DevBuildPlan.ReleaseSuffix));
-            Assert.AreEqual("[Build] 발표용 빌드 성공 · 씬 1개 (Assets/Scenes/Floor5.unity) · 대상 StandaloneWindows64 · Builds/x/NightPatrol.exe · 1.5MB · 75초",
+            Assert.AreEqual("[Build] 최종 빌드 성공 · 씬 1개 (Assets/Scenes/Floor5.unity) · 대상 StandaloneWindows64 · Builds/x/NightPatrol.exe · 1.5MB · 75초",
                 DevBuildPlan.Summary(true, new[] { "Assets/Scenes/Floor5.unity" }, "StandaloneWindows64", "Builds/x/NightPatrol.exe",
                     1572864, TimeSpan.FromSeconds(75), 0, release: true));
+        }
+
+        // 12/02: 메뉴 Night Patrol → 시연 빌드 (최종 빌드 + 층별 고정 시나리오, 폴더 끝 _demo)
+        [Test]
+        public void DemoBuild_HasItsOwnFolderKindAndStamp()
+        {
+            Assert.AreEqual("Builds/2026-10-12_0705_demo", DevBuildPlan.OutputFolder(Now, "Builds", null, DevBuildPlan.DemoSuffix));
+            Assert.AreEqual("시연 빌드", DevBuildPlan.KindName(release: true, demo: true));
+            Assert.AreEqual("시연 빌드", DevBuildPlan.KindName(release: false, demo: true), "시연 빌드는 늘 일반 빌드");
+            Assert.AreEqual("최종 빌드", DevBuildPlan.KindName(release: true));
+            Assert.AreEqual("개발 빌드", DevBuildPlan.KindName(release: false));
+            Assert.AreEqual("[Build] 시연 빌드 성공 · 씬 1개 (Assets/Scenes/Floor5.unity) · 대상 StandaloneWindows64 · Builds/x/NightPatrol.exe · 1.5MB · 75초",
+                DevBuildPlan.Summary(true, new[] { "Assets/Scenes/Floor5.unity" }, "StandaloneWindows64", "Builds/x/NightPatrol.exe",
+                    1572864, TimeSpan.FromSeconds(75), 0, release: true, demo: true));
+            Assert.AreEqual("시연 빌드 2026-10-23 14:05 · woosung 08456f0",
+                DevBuildPlan.Stamp(true, new DateTime(2026, 10, 23, 14, 5, 0), "woosung", "08456f0", 0, demo: true));
         }
 
         // 00_13c: 빌드 편의 — 공유 설정 되돌리기, build.txt, zip, 빌드 정리
@@ -181,7 +197,7 @@ namespace NightPatrol.Tests
             Assert.AreEqual(2, DevBuildPlan.UncommittedCount(" M Assets/Scripts/Run/PatrolRun.cs\n?? Assets/Scripts/Records/\n"));
 
             Assert.AreEqual("개발 빌드 2026-10-23 14:05 · woosung 08456f0", DevBuildPlan.Stamp(false, at, "woosung", "08456f0", 0));
-            Assert.AreEqual("발표용 빌드 2026-10-23 14:05 · woosung 08456f0 · 커밋 안 한 변경 3개", DevBuildPlan.Stamp(true, at, "woosung", "08456f0", 3));
+            Assert.AreEqual("최종 빌드 2026-10-23 14:05 · woosung 08456f0 · 커밋 안 한 변경 3개", DevBuildPlan.Stamp(true, at, "woosung", "08456f0", 3));
             Assert.AreEqual("개발 빌드 2026-10-23 14:05 · 08456f0 · 변경 여부 모름", DevBuildPlan.Stamp(false, at, "", "08456f0", -1));
             Assert.AreEqual("개발 빌드 2026-10-23 14:05 · 커밋 모름", DevBuildPlan.Stamp(false, at, "woosung", "", 5));
         }
@@ -230,6 +246,19 @@ namespace NightPatrol.Tests
             Assert.IsEmpty(DevBuildPlan.OldBuilds(new[] { "2026-10-12_0723", "2026-10-12_0723_2" }, 3));
             CollectionAssert.AreEqual(new[] { "2026-10-12_0723" }, DevBuildPlan.OldBuilds(new[] { "2026-10-12_0723", "2026-10-12_0723_2" }, 1));
             Assert.IsEmpty(DevBuildPlan.OldBuilds(null, 3));
+        }
+
+        [Test]
+        public void OldBuilds_KeepDemoBuildsAsTheirOwnKind()
+        {
+            var names = new[]
+            {
+                "2026-12-01_1000_demo", "2026-12-02_1000_demo", "NightPatrol_2026-12-02_1000_demo.zip",
+                "2026-12-01_0900_release", "2026-12-02_0900_release",
+                "2026-12-01_0800",
+            };
+            CollectionAssert.AreEqual(new[] { "2026-12-01_0900_release", "2026-12-01_1000_demo" }, DevBuildPlan.OldBuilds(names, 1),
+                "시연·최종·개발 빌드는 종류마다 따로 남김 (시연 빌드 zip은 같은 빌드 폴더와 함께)");
         }
     }
 }

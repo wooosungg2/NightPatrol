@@ -11,6 +11,7 @@ namespace NightPatrol
 	///  - 문을 열 수 있게 되고 (E - 문 열기)
 	///  - 방 불이 깜빡이며 켜져서, 복도에서도 문 위 유리창(Transom)과 문 밑 틈 불빛으로 알아챌 수 있다.
 	/// 이상현상이 사라지면(촬영·층 넘어감) 다시 '열쇠 없음'으로 돌아가고 불이 꺼진다. 플레이어가 방 안에 있으면 나갈 때까지 불은 켜 둠.
+	/// 찍혀서 사라졌으면 그 방 문은 이번 층 엘리베이터 판정에서 빠진다 (12/02 통합: 찍으려고 연 문을 다시 잠그지 않아 "미처리 1건"으로 실패하던 문제).
 	///
 	/// 사용법: FloorGenerator_5F에 붙이고 Play. 방 번호는 Rooms에서 바꿀 수 있다.
 	/// 이상현상은 각 방 오브젝트(예: FloorGenerator_5F/503) 아래에서 자동으로 찾고, 다른 곳에 있으면 Extra Anomalies에 끌어다 놓는다.
@@ -94,6 +95,7 @@ namespace NightPatrol
 
 				if (active != r.active)
 				{
+					if (!active) ExemptDoorsIfPhotographed(r);
 					r.active = active;
 					SetAccess(r, active);
 				}
@@ -200,6 +202,20 @@ namespace NightPatrol
 		}
 
 		// ── 바꾸기 ──
+
+		// 이 방 이상현상이 이번 층에 찍혀서 사라졌으면 문을 판정에서 뺀다 (PatrolObject.ClearedByPhoto — 휴대폰 촬영이 걸림을 푼 사물과 같은 처리).
+		// 층이 바뀌어 꺼진 경우는 찍힌 기록이 없어 그대로. 문 상태(열림·잠금)는 건드리지 않는다 — 플레이어가 안에 있을 수 있음
+		void ExemptDoorsIfPhotographed(Room r)
+		{
+			var run = NightPatrol.Run.PatrolRun.Current;
+			if (run == null) return;
+			bool photographed = false;
+			foreach (var a in r.anomalies)
+				if (a != null && run.Photos.IsCaptured(a)) { photographed = true; break; }
+			if (!photographed) return;
+			foreach (var d in r.doors)
+				if (d != null) d.MarkClearedByPhoto();
+		}
 
 		void SetAccess(Room r, bool active)
 		{

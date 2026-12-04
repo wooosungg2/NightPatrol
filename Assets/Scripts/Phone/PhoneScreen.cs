@@ -26,6 +26,7 @@ namespace NightPatrol.Phone
         private static readonly Color CallGreen = new Color(0.18f, 0.68f, 0.24f);
         private static readonly Color CallRed = new Color(0.84f, 0.16f, 0.14f);
         private static readonly Color LabelColor = new Color(0.8f, 0.82f, 0.86f);
+        private static readonly Color DefaultHintColor = new Color(1f, 0.835f, 0.29f, 1f);
 
         [Tooltip("비어 있으면 같은 오브젝트에서 찾는다")]
         [SerializeField] private PhoneHolder phone;
@@ -37,11 +38,14 @@ namespace NightPatrol.Phone
         [SerializeField] private bool createDefaultApps = true;
         [Tooltip("화면 밝기 (1 = 그대로). 어두운 건물에서 눈부시면 낮춘다")]
         [SerializeField, Range(0.3f, 1f)] private float brightness = 0.9f;
+        [Tooltip("홈 화면 큰 시계 아래와 갤러리 사진 글에 층을 보여 줌 (12/04 사용자: 없앰 → 꺼짐). 꺼져 있으면 1층 엔딩 휴대폰도 시각만")]
+        [SerializeField] private bool showFloor = false;
 
         private sealed class HomeIcon
         {
             public PhoneApp App;
             public GameObject Root;
+            public Image Hint;
             public Image Highlight;
             public TextMeshProUGUI Label;
             public GameObject Badge;
@@ -83,15 +87,36 @@ namespace NightPatrol.Phone
         public string ScreenName => OpenApp != null ? OpenApp.Title : "홈";
         /// <summary>통화 화면이 떠 있는지</summary>
         public bool IsCallShown => call != null && call.gameObject.activeSelf;
-        /// <summary>화면의 시각(분, 자정부터) — 근무 시각(PatrolRun.ClockMinutes), 층 진행이 없으면 씬 시간</summary>
+        /// <summary>홈 화면에서 아이콘 둘레를 밝혀 눈길을 끄는 앱 (없으면 null). 첫 회차 안내가 카메라 앱을 넣는다</summary>
+        public PhoneApp Hinted { get; set; }
+        /// <summary>그 테두리 밝기 0~1 (깜빡임은 넣는 쪽이 정한다)</summary>
+        public float HintBrightness { get; set; } = 1f;
+        /// <summary>그 테두리 색</summary>
+        public Color HintColor { get; set; } = DefaultHintColor;
+        /// <summary>그 앱 아이콘 테두리가 지금 홈 화면에 켜져 있는지</summary>
+        public bool IsHintShown(PhoneApp app)
+        {
+            foreach (var icon in icons)
+                if (icon.App == app) return icon.Hint != null && icon.Hint.enabled;
+            return false;
+        }
+        /// <summary>화면의 시각(분, 자정부터) — ClockOverride가 있으면 그 값, 아니면 근무 시각(PatrolRun.ClockMinutes), 층 진행이 없으면 씬 시간</summary>
         public int ClockMinutes
         {
             get
             {
+                if (ClockOverride.HasValue) return ClockOverride.Value;
                 var run = PatrolRun.Current;
                 return run != null ? run.ClockMinutes : Mathf.FloorToInt(Time.timeSinceLevelLoad / 60f);
             }
         }
+
+        /// <summary>화면 시각을 이 값(분, 자정부터)으로 고정 — 1층 엔딩 연출용 (05:32 → 00:00). null이면 근무 시각</summary>
+        public int? ClockOverride { get; set; }
+        /// <summary>홈 화면 층 표시를 이 값으로 고정 — 1층 엔딩 연출용 (1층 → 5층). null이면 지금 층. 층을 안 보여 주면(Show Floor 꺼짐) 화면에는 안 나옴</summary>
+        public int? FloorOverride { get; set; }
+        /// <summary>층을 보여 주는지 (홈 큰 시계 아래·갤러리 사진 글). 12/04부터 기본은 숨김</summary>
+        public bool ShowsFloor => showFloor;
 
         private void Awake()
         {
@@ -152,6 +177,7 @@ namespace NightPatrol.Phone
             if (iconsDirty) RebuildIcons();
             ShowClock();
             ShowBadges();
+            ShowHint();
             ShowCall();
             if (statusBar != null) statusBar.gameObject.SetActive(OpenApp == null || !OpenApp.Landscape || IsCallShown);
         }
@@ -409,7 +435,7 @@ namespace NightPatrol.Phone
             int rows = (gridCount + GridColumns - 1) / GridColumns;
             float clockTop = ClockTop(rows);
             bigClock.gameObject.SetActive(clockTop >= 0f);
-            floorLabel.gameObject.SetActive(clockTop >= 0f);
+            floorLabel.gameObject.SetActive(clockTop >= 0f && showFloor);
             if (clockTop >= 0f)
             {
                 bigClock.rectTransform.anchoredPosition = new Vector2(0f, -clockTop);
@@ -442,8 +468,11 @@ namespace NightPatrol.Phone
             {
                 App = app,
                 Root = root.gameObject,
+                // 고른 칸 표시보다 조금 큰 둥근 판을 아이콘 뒤에 깐다 — 아이콘 둘레로 테두리처럼 보인다
+                Hint = PhoneUI.Image(PhoneUI.Box(root, "Hint", left - 8f, -4f, IconSize + 16f, IconSize + 16f), art.Rounded(18), HintColor),
                 Highlight = PhoneUI.Image(PhoneUI.Box(root, "Highlight", left - 5f, -1f, IconSize + 10f, IconSize + 10f), art.Rounded(16), new Color(1f, 1f, 1f, 0.34f)),
             };
+            icon.Hint.enabled = false;
             var picture = PhoneUI.Box(root, "Icon", left, 4f, IconSize, IconSize);
             PhoneUI.Image(picture, art.Icon(app), Color.white);
             if (app.IconSprite == null && !app.HasSymbol)
@@ -480,7 +509,7 @@ namespace NightPatrol.Phone
         {
             if (clock == null) return;
             var run = PatrolRun.Current;
-            int floor = run != null ? run.CurrentFloor : 0;
+            int floor = showFloor ? (FloorOverride ?? (run != null ? run.CurrentFloor : 0)) : 0;
             if (floor != shownFloor && floorLabel != null)
             {
                 shownFloor = floor;
@@ -514,6 +543,21 @@ namespace NightPatrol.Phone
                 icon.ShownBadge = count;
                 icon.Badge.SetActive(count > 0);
                 icon.BadgeText.text = count > 99 ? "99+" : count.ToString();
+            }
+        }
+
+        // 홈 화면에 보이는 동안만 Hinted 앱 아이콘 둘레를 HintBrightness로 밝힌다
+        private void ShowHint()
+        {
+            foreach (var icon in icons)
+            {
+                if (icon.Hint == null) continue;
+                bool on = Hinted != null && icon.App == Hinted && OpenApp == null && !IsCallShown;
+                if (icon.Hint.enabled != on) icon.Hint.enabled = on;
+                if (!on) continue;
+                var color = HintColor;
+                color.a *= Mathf.Clamp01(HintBrightness);
+                icon.Hint.color = color;
             }
         }
 

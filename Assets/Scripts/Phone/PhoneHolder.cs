@@ -274,6 +274,20 @@ namespace NightPatrol.Phone
             SetState(State == PhoneState.Stowed ? PhoneState.Held : State);
         }
 
+        /// <summary>
+        /// 연출용으로 꺼낸다 (1층 엔딩에서 휴대폰을 본다): 조작이 잠겨 막혀 있어도 꺼낸다. 통화 중이면 무시.
+        /// 입력은 그대로 막혀 있어서 플레이어가 앱을 바꾸거나 넣을 수는 없다
+        /// </summary>
+        public void TakeOutForCutscene()
+        {
+            if (inHand || State == PhoneState.Talking) return;
+            if (journal != null && journal.IsRaised) journal.SetRaised(false);
+            inHand = true;
+            takenOutFrame = Time.frameCount;
+            ClearNotice();
+            SetState(State == PhoneState.Stowed ? PhoneState.Held : State);
+        }
+
         /// <summary>전화를 넣는다. 통화 중이면 끊긴다. 울리는 중이면 주머니에서 계속 울린다</summary>
         public void Stow()
         {

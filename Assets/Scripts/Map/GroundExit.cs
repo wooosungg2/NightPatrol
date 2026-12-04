@@ -15,20 +15,24 @@ namespace NightPatrol
 	{
 		[Tooltip("이 오브젝트 기준 z. 플레이어가 이보다 바깥(+Z)으로 나가면 퇴근")] [SerializeField] private float exitZ = 1.4f;
 		[Tooltip("판정하는 좌우 폭의 절반 (로컬 X)")] [SerializeField] private float halfWidth = 2f;
+		[Tooltip("직접 걸을 때 광장 진입을 막는 앞 경계. 엔딩 자동 보행만 통과한다.")] [SerializeField] private Collider farBoundary;
+		public Collider FarBoundary => farBoundary;
 
 		PatrolRun run;
 		FloorTransition transition;
+		EndingWalk endingWalk;
 		Transform player;
 		bool done;
 
-		public void Setup(float z, float half)
+		public void Setup(float z, float half, Collider boundary = null)
 		{
-			exitZ = z; halfWidth = Mathf.Abs(half);
+			exitZ = z; halfWidth = Mathf.Abs(half); farBoundary = boundary;
 		}
 
 		void OnEnable()
 		{
 			done = false;
+			endingWalk = GetComponentInParent<EndingWalk>();
 			if (run == null) run = FindAnyObjectByType<PatrolRun>();
 			if (transition == null) transition = FindAnyObjectByType<FloorTransition>();
 			if (player == null)
@@ -41,6 +45,7 @@ namespace NightPatrol
 		void Update()
 		{
 			if (done || run == null || !run.IsCleared || player == null || transition == null) return;
+			if (endingWalk != null && endingWalk.IsWalking) return;
 			Vector3 p = transform.InverseTransformPoint(player.position);
 			if (p.z < exitZ || Mathf.Abs(p.x) > halfWidth) return;
 			if (transition.IsBusy) return;

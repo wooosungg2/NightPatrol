@@ -24,15 +24,15 @@ namespace NightPatrol.Look
 		[Tooltip("해가 오는 쪽 (이 오브젝트 기준). +X = 동쪽 끝 출구")]
 		[SerializeField] private Vector3 sunFrom = Vector3.right;
 		[SerializeField] private Vector2 sunElevation = new Vector2(-4f, 9f);
-		[SerializeField] private float sunIntensity = 1.4f;
+		[SerializeField] private float sunIntensity = 0.85f;
 		[SerializeField] private Color sunStart = new Color(1f, 0.45f, 0.25f);
 		[SerializeField] private Color sunEnd = new Color(1f, 0.84f, 0.68f);
 
 		[Header("하늘·주변광")]
 		[SerializeField] private Color dawnSkyTint = new Color(0.62f, 0.6f, 0.68f);
-		[SerializeField] private float dawnExposure = 1.25f;
+		[SerializeField] private float dawnExposure = 0.88f;
 		[SerializeField] private float dawnAtmosphere = 1.1f;
-		[SerializeField] private Color dawnAmbient = new Color(0.56f, 0.52f, 0.5f);
+		[SerializeField] private Color dawnAmbient = new Color(0.39f, 0.38f, 0.39f);
 
 		[Header("소리 (선택)")]
 		[Tooltip("새소리 같은 아침 소리. 서서히 커짐")]
@@ -43,7 +43,10 @@ namespace NightPatrol.Look
 		FloorTransition transition;
 		Coroutine routine;
 		Material skyCopy, skyOriginal;
-		Light sun;
+		Light sun, originalSun;
+		Color originalAmbient;
+		float originalAmbientIntensity;
+		bool flatAmbient;
 		AudioSource morning;
 
 		void OnEnable()
@@ -56,12 +59,20 @@ namespace NightPatrol.Look
 		void OnDisable()
 		{
 			if (run != null) run.Cleared -= OnCleared;
-		}
-
-		void OnDestroy()
-		{
-			if (skyOriginal != null) RenderSettings.skybox = skyOriginal;
+			if (routine != null) StopCoroutine(routine);
+			routine = null;
+			// 자정 연출이나 다음 씬이 이미 넘겨받은 조명을 다시 덮지 않는다.
+			if (sun != null && RenderSettings.sun == sun)
+			{
+				RenderSettings.sun = originalSun;
+				if (flatAmbient) RenderSettings.ambientLight = originalAmbient;
+				else RenderSettings.ambientIntensity = originalAmbientIntensity;
+			}
+			if (skyCopy != null && RenderSettings.skybox == skyCopy) RenderSettings.skybox = skyOriginal;
 			if (skyCopy != null) Destroy(skyCopy);
+			if (sun != null) Destroy(sun.gameObject);
+			skyCopy = null;
+			sun = null;
 		}
 
 		void OnCleared()
@@ -85,9 +96,10 @@ namespace NightPatrol.Look
 			Color tint0 = Get(skyCopy, "_SkyTint", Color.gray);
 			float exp0 = Get(skyCopy, "_Exposure", 0.5f);
 			float atm0 = Get(skyCopy, "_AtmosphereThickness", 0.35f);
-			bool flat = RenderSettings.ambientMode == AmbientMode.Flat;
-			Color amb0 = RenderSettings.ambientLight;
-			float ambInt0 = RenderSettings.ambientIntensity;
+			flatAmbient = RenderSettings.ambientMode == AmbientMode.Flat;
+			originalAmbient = RenderSettings.ambientLight;
+			originalAmbientIntensity = RenderSettings.ambientIntensity;
+			originalSun = RenderSettings.sun;
 
 			var sunGo = new GameObject("Dawn_Sun (runtime)");
 			sunGo.transform.SetParent(transform, false);
@@ -133,8 +145,8 @@ namespace NightPatrol.Look
 					Set(skyCopy, "_Exposure", Mathf.Lerp(exp0, dawnExposure, k));
 					Set(skyCopy, "_AtmosphereThickness", Mathf.Lerp(atm0, dawnAtmosphere, k));
 				}
-				if (flat) RenderSettings.ambientLight = Color.Lerp(amb0, dawnAmbient, k);
-				else RenderSettings.ambientIntensity = Mathf.Lerp(ambInt0, 1.2f, k);
+				if (flatAmbient) RenderSettings.ambientLight = Color.Lerp(originalAmbient, dawnAmbient, k);
+				else RenderSettings.ambientIntensity = Mathf.Lerp(originalAmbientIntensity, 0.8f, k);
 				if (morning != null) morning.volume = morningVolume * k;
 
 				if (Time.time >= nextGi)

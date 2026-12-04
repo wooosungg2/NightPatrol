@@ -12,9 +12,11 @@ namespace NightPatrol.Phone
 {
     /// <summary>
     /// 카메라 앱: 가운데 조준 박스에 대상을 넣고 좌클릭 또는 E로 찍는다.
-    /// 촬영으로 기록한 이상현상은 VanishOnCapture가 켜져 있으면 즉시 끈다.
+    /// 촬영으로 기록한 이상현상은 VanishOnCapture가 켜져 있으면 즉시 끈다. 끄기 직전 모습은 Vanish Effect가 켜져 있으면
+    /// 복사해서 한 점으로 빨려 들어가게 보여 준다 (CaptureVanish — 그림만, 판정은 그대로).
     /// 한 층에 찍을 수 있는 장수가 정해져 있고, 이상현상이 아닌 것을 찍어도 장수만 준다.
-    /// 전화·메시지 다음 독 세 번째 칸. 찍으면 그 사진을 잠깐(1.5초) 보여 주고 뷰파인더로 돌아온다 (우클릭이면 바로).
+    /// 전화·메시지 다음 독 세 번째 칸. 찍으면 그 사진을 Review Seconds 동안 보여 주고 뷰파인더로 돌아온다 (우클릭이면 바로).
+    /// Player 프리팹은 12/02부터 0 — 멈추지 않고 뷰파인더로 계속 보여서, 찍힌 이상현상이 빛 알갱이로 사라지는 모습이 보인다.
     /// 지난 사진은 갤러리 앱에서 본다 (홈에서 연다).
     /// </summary>
     public sealed class CameraApp : PhoneApp
@@ -44,6 +46,10 @@ namespace NightPatrol.Phone
         [SerializeField] private PhotoRules rules = new PhotoRules();
         [Tooltip("찍힌 이상현상을 바로 끈다. 끄면 예전처럼 엘리베이터에서만 판정")]
         [SerializeField] private bool vanishOnCapture = true;
+        [Tooltip("찍혀서 꺼지는 이상현상의 모습을 복사해 한 점으로 빨려 들어가게 보여 준다 (그림만, 판정·기록은 그대로)")]
+        [SerializeField] private bool vanishEffect = true;
+        [Tooltip("빨려 들어가는 시간(초). 빛 알갱이(PhotoFlash)도 이 시간에 맞춘다")]
+        [SerializeField, Min(0.1f)] private float vanishSeconds = CaptureVanish.DefaultSeconds;
         [Tooltip("층마다 찍을 수 있는 장수를 정하는 방식. Unlimited = 제한 없음 (11/19 기본값)")]
         [SerializeField] private ShotLimit limit = ShotLimit.Unlimited;
         [Tooltip("PerFloor: 층별 장수. 표에 없는 층은 Default Shots")]
@@ -83,6 +89,8 @@ namespace NightPatrol.Phone
 
         public PhotoRules Rules => rules;
         public bool VanishOnCapture { get => vanishOnCapture; set => vanishOnCapture = value; }
+        /// <summary>찍혀서 꺼지는 모습을 보여 줄지 (VanishOnCapture가 켜져 있을 때만)</summary>
+        public bool VanishEffect { get => vanishEffect; set => vanishEffect = value; }
         /// <summary>마지막 셔터의 레이와 촬영 결과 (개발용 표시에서 사용). 층 전환 시 비운다.</summary>
         public PhotoCaptureResult LastCapture { get; private set; }
         /// <summary>이번 층에 찍은 사진 (오래된 것이 앞, 갤러리가 보여 준다)</summary>
@@ -95,6 +103,8 @@ namespace NightPatrol.Phone
         public bool HasLens => lens != null;
         /// <summary>뷰파인더·판정에 쓰는 카메라 (없으면 null)</summary>
         public Camera Lens => lens;
+        /// <summary>뷰파인더 위에 겹치는 빈 칸 (첫 회차 안내의 이상현상 외곽선). 사진 보기 동안은 뷰파인더와 함께 숨는다. 앱을 처음 열기 전에는 null</summary>
+        public RectTransform HintOverlay { get; private set; }
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         /// <summary>개발용 UI만 겹치는 칸. 렌즈를 그릴 때는 잠시 숨긴다.</summary>
         public RectTransform DebugOverlay { get; private set; }
@@ -149,6 +159,7 @@ namespace NightPatrol.Phone
         {
             run = FindAnyObjectByType<PatrolRun>();
             if (run == null) return;
+            run.FloorReset += OnFloorReset;
             run.FloorStarted += OnFloorChanged;
             run.Cleared += OnCleared;
         }
@@ -157,6 +168,7 @@ namespace NightPatrol.Phone
         {
             if (run != null)
             {
+                run.FloorReset -= OnFloorReset;
                 run.FloorStarted -= OnFloorChanged;
                 run.Cleared -= OnCleared;
             }
@@ -171,6 +183,9 @@ namespace NightPatrol.Phone
             ClearPictures();
             base.OnDestroy();
         }
+
+        // 층이 다시 시작하면 사라지던 복사본을 지우고, 숨겨 둔 정상 모습을 이상현상이 다시 켜지기 전에 바로 되돌린다
+        private void OnFloorReset(int floor) => CaptureVanish.StopAll();
 
         // 사진은 그 층의 증거 — 층이 바뀌면 사진도 비운다 (장수·찍힌 기록은 PatrolRun.Photos가 비움)
         private void OnFloorChanged(int floor) => ResetFloor();
@@ -191,6 +206,7 @@ namespace NightPatrol.Phone
             viewfinder = PhoneUI.Box(content, "Viewfinder", 0f, 0f, Width, Height);
             live = PictureBox(viewfinder, "Live");
             AimBox(viewfinder);
+            HintOverlay = PhoneUI.Fill(viewfinder, "HintOverlay");
             review = PictureBox(content, "Review");
             review.gameObject.SetActive(false);
             count = PhoneUI.Label(content, "Count", 198f, 2f, 154f, 22f, "", 13f, Color.white, TextAlignmentOptions.Right);
@@ -307,7 +323,13 @@ namespace NightPatrol.Phone
             LastCapture = PhotoJudge.Capture(lens, rules, subjects);
             var inShot = LastCapture.Captured;
             if (run != null) run.Photos.Record(inShot, run.PlaySeconds);
-            if (vanishOnCapture) DeactivateCaptured(inShot);
+            if (vanishOnCapture)
+            {
+                bool effect = vanishEffect && inShot.Count > 0;
+                if (effect) PlayVanish(inShot);
+                DeactivateCaptured(inShot);
+                if (effect) HoldBackNormalLook(inShot);
+            }
             pictures.Add(picture);
             if (temporary && !IsOpen) DropLens();
             if (IsOpen && reviewSeconds > 0f)
@@ -326,6 +348,20 @@ namespace NightPatrol.Phone
             SafeEvent.Raise(Taken, picture, inShot.Count, this);
             Redraw();
             return picture;
+        }
+
+        // 끄기 직전 모습을 복사해 빨려 들어가게 (연출이 실패해도 끄기·판정은 그대로 진행)
+        private void PlayVanish(IReadOnlyList<Anomaly> inShot)
+        {
+            try { CaptureVanish.Play(inShot, lens.transform.position, vanishSeconds); }
+            catch (Exception exception) { Debug.LogException(exception, this); }
+        }
+
+        // 끄면서 돌아온 정상 모습은 빛 알갱이가 다 모인 뒤에 보이게 (12/03, 연출이 실패해도 끄기·판정은 이미 끝남)
+        private void HoldBackNormalLook(IReadOnlyList<Anomaly> inShot)
+        {
+            try { CaptureVanish.HoldBack(inShot); }
+            catch (Exception exception) { Debug.LogException(exception, this); }
         }
 
         private void DeactivateCaptured(IReadOnlyList<Anomaly> inShot)

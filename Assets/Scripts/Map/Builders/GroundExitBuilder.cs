@@ -16,7 +16,7 @@ namespace NightPatrol
 		[Tooltip("끄면 1층 구간을 만들지 않음 (1층도 5층 맵 그대로)")] public bool enabled = true;
 		[Tooltip("1층 도착 뒤 조작을 잠그고 엘리베이터 → 정문(홀 북쪽, 104·103호 사이)으로 자동으로 걸어 나감 (엔딩). 끄면 직접 걸어 나감")]
 		public bool endingWalk = true;
-		[Tooltip("엔딩 걷는 빠르기 (m/s)")] public float endingWalkSpeed = 1.2f;
+		[Tooltip("엔딩 걷는 빠르기 (m/s)")] public float endingWalkSpeed = EndingWalk.DefaultWalkSpeed;
 
 		[Header("101호 벽 책상 줄 (사진: 옆면을 벽에 붙이고 출구 쪽을 보며 한 줄, 의자는 각 책상 뒤)")]
 		public bool desks = true;
@@ -191,12 +191,12 @@ namespace NightPatrol
 			// ── 양옆 막는 벽 (보이지 않음) + 퇴근 판정 ──
 			var walls = Group(frame, "Outside_Bounds");
 			const float bh = 3f;
-			if (!s.retainingWall) Invisible(walls, "Far", new Vector3(0f, bh * 0.5f, wz + 0.1f), new Vector3(wide, bh, 0.2f));
+			var farBoundary = s.retainingWall ? null : Invisible(walls, "Far", new Vector3(0f, bh * 0.5f, wz + 0.1f), new Vector3(wide, bh, 0.2f));
 			Invisible(walls, "L", new Vector3(-hw - 0.1f, bh * 0.5f, outZ + depth * 0.5f), new Vector3(0.2f, bh, depth));
 			Invisible(walls, "R", new Vector3(hw + 0.1f, bh * 0.5f, outZ + depth * 0.5f), new Vector3(0.2f, bh, depth));
 
 			var exit = frame.gameObject.AddComponent<GroundExit>();
-			exit.Setup(outZ + Mathf.Max(0.3f, s.exitDistance), hw + 0.3f);
+			exit.Setup(outZ + Mathf.Max(0.3f, s.exitDistance), hw + 0.3f, farBoundary);
 		}
 
 		/// <summary>천장에 매단 양면 유도등 (사진). pos = 천장 위치 (y = 천장 높이), 판은 로컬 X 방향으로 길게</summary>
@@ -282,13 +282,15 @@ namespace NightPatrol
 			if (!collide) NoCol(go);
 		}
 
-		static void Invisible(Transform parent, string name, Vector3 c, Vector3 size)
+		static BoxCollider Invisible(Transform parent, string name, Vector3 c, Vector3 size)
 		{
 			var go = new GameObject(name);
 			go.transform.SetParent(parent, false);
 			go.transform.localPosition = c;
 			go.isStatic = true;
-			go.AddComponent<BoxCollider>().size = size;
+			var collider = go.AddComponent<BoxCollider>();
+			collider.size = size;
+			return collider;
 		}
 
 		internal static Transform Group(Transform parent, string name)

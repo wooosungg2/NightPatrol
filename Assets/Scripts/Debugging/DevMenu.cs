@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Collections.Generic;
 using System.Text;
 using NightPatrol.Anomalies;
+using NightPatrol.Demo;
 using NightPatrol.Photo;
 using NightPatrol.Phone;
 using NightPatrol.Run;
@@ -27,8 +28,15 @@ namespace NightPatrol.Debugging
 
         /// <summary>F1 패널의 개발자 키 안내.</summary>
         public static string HelpText(bool hasRun) => hasRun
-            ? "F1 표시 전환 · F2 하행 · F3 실패 · F4 층 재시작\nF5 기록 폴더 · F6 예약 바로 실행 · F7 시험 전화 · F8 찍힘 표시 · F9 찍으면 사라짐 · F10 레이 점 · PgUp/PgDn 층 이동"
-            : "F1 표시 전환 · F5 기록 폴더 · F8 찍힘 표시 · F9 찍으면 사라짐 · F10 레이 점  (PatrolRun 없음)";
+            ? "F1 표시 전환 · F2 하행 · F3 실패 · F4 층 재시작\nF5 기록 폴더 · F6 예약 바로 실행 · F7 시험 전화 · F8 찍힘 표시 · F9 찍으면 사라짐 · F10 레이 점 · PgUp/PgDn 층 이동" + AuditionHelp
+            : "F1 표시 전환 · F5 기록 폴더 · F8 찍힘 표시 · F9 찍으면 사라짐 · F10 레이 점" + AuditionHelp + "  (PatrolRun 없음)";
+
+#if UNITY_EDITOR
+        // 배경음 후보 듣기 (AmbienceAudition)는 에디터에서만 — 후보 파일이 프로젝트의 .ai/ 폴더에 있다
+        private const string AuditionHelp = " · F11 배경음 후보";
+#else
+        private const string AuditionHelp = "";
+#endif
 
         private const int MaxScheduleLines = 5;
 
@@ -153,6 +161,9 @@ namespace NightPatrol.Debugging
                 PhotoDebugView.SetRaysVisible(!PhotoDebugView.RaysVisible);
                 Debug.Log(PhotoDebugView.RaysVisible ? "[Dev] 레이 점 켬" : "[Dev] 레이 점 끔", this);
             }
+#if UNITY_EDITOR
+            AmbienceAudition.HandleKeys(keyboard);   // F11·F12·] [: 배경음 후보 듣기
+#endif
             if (run == null) return;
             // 층 이동 연출 중에 층을 바꾸면 연출이 끝날 때 판정이 엉키므로 기다린다.
             // ESC 메뉴가 열린 동안(시간 정지)도: 실패 연출의 검은 화면이 메뉴를 덮어 버림
@@ -167,7 +178,9 @@ namespace NightPatrol.Debugging
                 Debug.Log("[Dev] 강제 실패", this);
                 AsDev("F3 실패", run.Fail);
             }
-            if (keyboard.f4Key.wasPressedThisFrame)
+            // 시연 모드에서는 F4·PgDn을 시연 비상 키(DemoScenario)가 쓴다 — 두 번 눌리지 않게
+            bool demoKeys = DemoBuild.IsOn;
+            if (!demoKeys && keyboard.f4Key.wasPressedThisFrame)
             {
                 Debug.Log("[Dev] 현재 층 다시 시작", this);
                 AsDev("F4 재시작", run.RestartFloor);
@@ -184,7 +197,7 @@ namespace NightPatrol.Debugging
                 else Debug.Log(phone.Ring(TestCall) ? "[Dev] 시험 전화" : "[Dev] 시험 전화 못 함 (통화 중·막힘)", this);
             }
             if (keyboard.pageUpKey.wasPressedThisFrame) Jump(-1);
-            if (keyboard.pageDownKey.wasPressedThisFrame) Jump(1);
+            if (!demoKeys && keyboard.pageDownKey.wasPressedThisFrame) Jump(1);
         }
 
         private void Jump(int steps)

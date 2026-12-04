@@ -6,17 +6,22 @@ using System.IO.Compression;
 using System.Linq;
 using System.Text;
 using NightPatrol.Debugging;
+using NightPatrol.Demo;
 using UnityEditor;
+using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using Debug = UnityEngine.Debug;
 
 namespace NightPatrol.Editor
 {
-    // 메뉴 Night Patrol → 개발 빌드 / 발표용 빌드: 씬 목록·빌드 종류·출력 폴더 Builds/날짜_시각/을 한 번에.
+    // 메뉴 Night Patrol → 개발 빌드 / 최종 빌드 / 시연 빌드: 씬 목록·빌드 종류·출력 폴더 Builds/날짜_시각/을 한 번에.
     // 개발 빌드 = Development Build (F1~F5 개발자 도구·플레이테스트 기록, 화면 오른쪽 아래 "Development Build" 글씨·오류 화면 콘솔).
-    // 발표용 빌드 = 일반 빌드 (개발자 도구·기록·글씨 없음, 촬영·발표용). 폴더 끝에 _release.
+    // 최종 빌드 = 일반 빌드 (개발자 도구·기록·글씨 없음, 제출·촬영용, 이상현상 무작위). 폴더 끝에 _release.
+    // 시연 빌드 = 최종 빌드 + 정의 기호 NIGHTPATROL_DEMO (층마다 정해 둔 이상현상·점검 사항, 비상 키 F4·PgDn — DemoScenario). 폴더 끝에 _demo.
+    // 메뉴 시연 모드로 Play = 에디터 Play를 시연 빌드처럼 (체크 표시, 이 PC에만 저장).
     // Build Settings(ProjectSettings/EditorBuildSettings.asset)는 바꾸지 않고 DevBuildPlan.DefaultScenes를 넘긴다.
     // 빌드 중 Unity가 다시 저장한 공유 설정(DevBuildPlan.SharedSettingsFiles)은 빌드 전 내용으로 되돌리고,
     // 빌드 폴더에 build.txt(종류·날짜·브랜치·커밋)를 남긴다. "빌드 + zip"을 고르면 폴더 옆에 공유용 zip.
@@ -27,10 +32,31 @@ namespace NightPatrol.Editor
         [MenuItem("Night Patrol/개발 빌드", priority = 20)]
         private static void BuildDevelopmentFromMenu() => BuildFromMenu(release: false);
 
-        [MenuItem("Night Patrol/발표용 빌드", priority = 21)]
+        [MenuItem("Night Patrol/최종 빌드", priority = 21)]
         private static void BuildReleaseFromMenu() => BuildFromMenu(release: true);
 
-        [MenuItem("Night Patrol/빌드 정리", priority = 22)]
+        [MenuItem("Night Patrol/시연 빌드", priority = 22)]
+        private static void BuildDemoFromMenu() => BuildFromMenu(release: true, demo: true);
+
+        private const string DemoPlayMenu = "Night Patrol/시연 모드로 Play";
+
+        [MenuItem(DemoPlayMenu, priority = 40)]
+        private static void ToggleDemoPlay()
+        {
+            bool on = !EditorPrefs.GetBool(DemoBuild.EditorPrefKey, false);
+            EditorPrefs.SetBool(DemoBuild.EditorPrefKey, on);
+            UnityEditor.Menu.SetChecked(DemoPlayMenu, on);
+            Debug.Log(on ? "[Demo] 시연 모드로 Play: 켬 (층마다 정해 둔 이상현상·점검 사항, 비상 키 F4·PgDn)" : "[Demo] 시연 모드로 Play: 끔");
+        }
+
+        [MenuItem(DemoPlayMenu, true)]
+        private static bool ToggleDemoPlayCheck()
+        {
+            UnityEditor.Menu.SetChecked(DemoPlayMenu, EditorPrefs.GetBool(DemoBuild.EditorPrefKey, false));
+            return true;
+        }
+
+        [MenuItem("Night Patrol/빌드 정리", priority = 23)]
         private static void CleanFromMenu()
         {
             string root = DevBuildPlan.DefaultRoot;
@@ -38,7 +64,7 @@ namespace NightPatrol.Editor
                 ? Directory.GetDirectories(root).Concat(Directory.GetFiles(root, "*.zip")).Select(Path.GetFileName).ToList()
                 : new List<string>();
             var old = DevBuildPlan.OldBuilds(names, DevBuildPlan.KeepBuilds);
-            string rule = $"개발·발표용 빌드는 종류마다 최근 {DevBuildPlan.KeepBuilds}개를 남깁니다.";
+            string rule = $"개발·최종·시연 빌드는 종류마다 최근 {DevBuildPlan.KeepBuilds}개를 남깁니다.";
             if (old.Count == 0)
             {
                 EditorUtility.DisplayDialog("빌드 정리", $"{root}/에 지울 빌드가 없습니다. {rule}", "확인");
@@ -57,22 +83,23 @@ namespace NightPatrol.Editor
             else Debug.LogWarning($"{line}, 못 지움 {failed.Count}개 (그 빌드가 실행 중이면 끄고 다시): {string.Join(", ", failed)}");
         }
 
-        private static void BuildFromMenu(bool release)
+        private static void BuildFromMenu(bool release, bool demo = false)
         {
             var scenes = DevBuildPlan.DefaultScenes.ToArray();
-            string folder = DevBuildPlan.OutputFolder(DateTime.Now, DevBuildPlan.DefaultRoot, Directory.Exists,
-                release ? DevBuildPlan.ReleaseSuffix : string.Empty);
-            string kind = release
-                ? "발표용 빌드(일반 빌드)로 빌드합니다. 개발자 도구(F1~F5)·플레이테스트 기록·\"Development Build\" 글씨가 없습니다."
+            string folder = DevBuildPlan.OutputFolder(DateTime.Now, DevBuildPlan.DefaultRoot, Directory.Exists, Suffix(release, demo));
+            string kind = demo
+                ? "시연 빌드로 빌드합니다. 최종 빌드와 같고, 층마다 정해 둔 이상현상·점검 사항과 비상 키(F4 지금 층 처음부터·PgDn 다음 층)가 들어갑니다. 시작 화면 버전 글자 옆에 \"시연 빌드\"가 보입니다."
+                : release
+                ? "최종 빌드(일반 빌드)로 빌드합니다. 개발자 도구(F1~F5)·플레이테스트 기록·\"Development Build\" 글씨가 없고, 이상현상은 무작위입니다."
                 : "Development Build로 빌드합니다.";
-            int choice = EditorUtility.DisplayDialogComplex(release ? "발표용 빌드" : "개발 빌드",
+            int choice = EditorUtility.DisplayDialogComplex(DevBuildPlan.KindName(release, demo),
                 $"씬: {string.Join(", ", scenes)}\n대상: {EditorUserBuildSettings.activeBuildTarget}\n출력: {folder}/\n\n{kind} Build Settings는 바꾸지 않습니다.\n" +
                 "빌드 중 Unity가 다시 저장한 공유 설정(URP·ProjectSettings 등)은 빌드 전 내용으로 되돌립니다.\n\n" +
                 "빌드 + zip: 빌드 폴더 옆에 공유용 zip도 만듭니다.",
                 "빌드", "취소", "빌드 + zip");
             if (choice == 1) return;
             if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
-            var report = Build(scenes, DevBuildPlan.DefaultRoot, release);
+            var report = Build(scenes, DevBuildPlan.DefaultRoot, release, demo);
             if (report == null || report.summary.result != BuildResult.Succeeded) return;
             string built = report.summary.outputPath;   // 실행 파일 경로 (Builds/날짜_시각/NightPatrol.exe)
             string zip = choice == 2
@@ -82,12 +109,14 @@ namespace NightPatrol.Editor
         }
 
         /// <summary>
-        /// 빌드. release가 false면 개발 빌드(Development), true면 발표용 일반 빌드. 씬 목록에 오류가 있거나 Play·컴파일 중이면 빌드하지 않고 null.
+        /// 빌드. release가 false면 개발 빌드(Development), true면 최종 빌드(일반 빌드), demo면 시연 빌드(일반 빌드 + NIGHTPATROL_DEMO).
+        /// 씬 목록에 오류가 있거나 Play·컴파일 중이면 빌드하지 않고 null.
         /// 빌드 직전에 저장(SaveAssets)하고, 빌드 중 다시 저장된 공유 설정은 그 내용으로 되돌린다. 성공하면 빌드 폴더에 build.txt.
         /// 결과는 콘솔에 [Build] 한 줄. 실패한 빌드의 폴더는 남는다 (로그 확인용)
         /// </summary>
-        public static BuildReport Build(string[] scenes, string root = DevBuildPlan.DefaultRoot, bool release = false)
+        public static BuildReport Build(string[] scenes, string root = DevBuildPlan.DefaultRoot, bool release = false, bool demo = false)
         {
+            if (demo) release = true;   // 시연 빌드는 일반 빌드 + 정의 기호
             if (EditorApplication.isPlayingOrWillChangePlaymode || EditorApplication.isCompiling)
             {
                 Debug.LogError("[Build] Play·컴파일 중에는 빌드하지 않음");
@@ -102,8 +131,7 @@ namespace NightPatrol.Editor
             }
 
             var now = DateTime.Now;
-            string folder = DevBuildPlan.OutputFolder(now, root, Directory.Exists,
-                release ? DevBuildPlan.ReleaseSuffix : string.Empty);
+            string folder = DevBuildPlan.OutputFolder(now, root, Directory.Exists, Suffix(release, demo));
             string exe = DevBuildPlan.ExePath(folder, PlayerSettings.productName);
             Directory.CreateDirectory(folder);
             var options = new BuildPlayerOptions
@@ -113,6 +141,7 @@ namespace NightPatrol.Editor
                 target = EditorUserBuildSettings.activeBuildTarget,
                 targetGroup = BuildPipeline.GetBuildTargetGroup(EditorUserBuildSettings.activeBuildTarget),
                 options = release ? BuildOptions.None : BuildOptions.Development,
+                extraScriptingDefines = demo ? new[] { DemoBuild.Define } : null,
             };
 
             // 일부러 바꾸고 저장 안 한 설정은 먼저 저장해서 "빌드 전 내용"에 넣는다 (되돌리지 않게)
@@ -125,13 +154,16 @@ namespace NightPatrol.Editor
 
             var summary = report.summary;
             bool succeeded = summary.result == BuildResult.Succeeded;
-            if (succeeded) WriteInfo(folder, release, now, scenes, summary.platform.ToString());
+            if (succeeded) WriteInfo(folder, release, demo, now, scenes, summary.platform);
             string line = DevBuildPlan.Summary(succeeded, scenes, summary.platform.ToString(),
-                exe, summary.totalSize, summary.totalTime, summary.totalErrors, release);
+                exe, summary.totalSize, summary.totalTime, summary.totalErrors, release, demo);
             if (succeeded) Debug.Log(line);
             else Debug.LogError(line + $" ({summary.result})");
             return report;
         }
+
+        private static string Suffix(bool release, bool demo) =>
+            demo ? DevBuildPlan.DemoSuffix : release ? DevBuildPlan.ReleaseSuffix : string.Empty;
 
         /// <summary>빌드 폴더를 공유용 zip 하나로 (폴더 옆 제품이름_폴더이름.zip, "배포하지 말 것" 폴더는 뺌). 실패하면 null</summary>
         public static string Zip(string folder)
@@ -213,15 +245,17 @@ namespace NightPatrol.Editor
         }
 
         // build.txt: 브랜치·커밋은 .git 폴더의 파일에서, 커밋 안 한 변경 수는 git 프로그램으로 (없으면 "변경 여부 모름")
-        private static void WriteInfo(string folder, bool release, DateTime builtAt, string[] scenes, string target)
+        private static void WriteInfo(string folder, bool release, bool demo, DateTime builtAt, string[] scenes, BuildTarget target)
         {
             try
             {
                 var (branch, commit) = DevBuildPlan.GitHead(ReadGitFile);
                 int uncommitted = string.IsNullOrEmpty(commit) ? -1 : DevBuildPlan.UncommittedCount(GitStatus());
-                string stamp = DevBuildPlan.Stamp(release, builtAt, branch, commit, uncommitted);
-                string text = DevBuildPlan.InfoText(stamp, scenes, target, Application.unityVersion, PlayerSettings.bundleVersion,
-                    DevBuildPlan.LogFolder(PlayerSettings.companyName, PlayerSettings.productName));
+                string stamp = DevBuildPlan.Stamp(release, builtAt, branch, commit, uncommitted, demo);
+                string logFolder = DevBuildPlan.LogFolder(PlayerSettings.companyName, PlayerSettings.productName);
+                if (demo && (target == BuildTarget.StandaloneWindows || target == BuildTarget.StandaloneWindows64))
+                    logFolder = $"실행 파일 옆 logs 폴더 (여기에 쓸 수 없으면 {logFolder})";
+                string text = DevBuildPlan.InfoText(stamp, scenes, target.ToString(), Application.unityVersion, PlayerSettings.bundleVersion, logFolder);
                 File.WriteAllText(Path.Combine(folder, DevBuildPlan.InfoFileName), text, new UTF8Encoding(true));   // BOM: 메모장에서 한글이 안 깨지게
                 Debug.Log($"[Build] {DevBuildPlan.InfoFileName}: {stamp}");
             }
@@ -289,6 +323,38 @@ namespace NightPatrol.Editor
             catch (Exception)
             {
                 return 0;
+            }
+        }
+    }
+
+    [BuildCallbackVersion(1)]
+    internal sealed class FloorTextureBuildProcessor : IProcessSceneWithReport
+    {
+        // Unity 6.4는 순서 0에서 정적 메시를 결합한다. TextureTiler는 실행 시 원본 Cube에 타일 반복을 적용한다.
+        public int callbackOrder => -1;
+
+        public void OnProcessScene(Scene scene, BuildReport report)
+        {
+            if (report == null) return;
+            foreach (var root in scene.GetRootGameObjects())
+                foreach (var floor in root.GetComponentsInChildren<FloorGenerator>(true))
+                    PreserveFloorCubes(floor);
+        }
+
+        private static void PreserveFloorCubes(FloorGenerator floor)
+        {
+            if (!floor.TryGetComponent<TextureTiler>(out var tiler) || !tiler.enabled) return;
+            foreach (var renderer in floor.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                var material = renderer.sharedMaterial;
+                if (material == null || (material != floor.corridorFloorMaterial && material != floor.recessFloorMaterial
+                    && material != floor.shellFloorMaterial)) continue;
+                if (!renderer.TryGetComponent<MeshFilter>(out var filter) || filter.sharedMesh == null
+                    || filter.sharedMesh.name != "Cube") continue;
+
+                var flags = GameObjectUtility.GetStaticEditorFlags(renderer.gameObject);
+                if ((flags & StaticEditorFlags.BatchingStatic) != 0)
+                    GameObjectUtility.SetStaticEditorFlags(renderer.gameObject, flags & ~StaticEditorFlags.BatchingStatic);
             }
         }
     }

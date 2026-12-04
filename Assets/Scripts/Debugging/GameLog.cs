@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
+using NightPatrol.Demo;
 using UnityEngine;
 using Debug = UnityEngine.Debug;
 using Stopwatch = System.Diagnostics.Stopwatch;
@@ -13,7 +14,7 @@ namespace NightPatrol.Debugging
     /// <summary>
     /// 게임 로그 파일. 실행 한 번마다 콘솔 메시지(Log·경고·오류·예외)를 시각과 함께 파일 하나에 남긴다.
     /// 씬 세팅 없이 자동으로 시작한다 (에디터 Play, 개발·릴리스 빌드 모두).
-    /// 위치: persistentDataPath/logs/game_날짜_시각.log — 개발자 메뉴 F5로 폴더를 연다.
+    /// Windows 시연 빌드는 실행 파일 옆 logs에 기록한다. 그곳에 쓸 수 없거나 다른 빌드이면 persistentDataPath/logs를 쓴다.
     /// Unity의 Player.log는 실행할 때마다 덮어쓰고 줄마다 시각이 없어서 따로 둔다.
     /// </summary>
     public static class GameLog
@@ -28,7 +29,7 @@ namespace NightPatrol.Debugging
         private static Stopwatch clock;
         private static bool full;
 
-        /// <summary>로그 폴더 (persistentDataPath/logs)</summary>
+        /// <summary>이번 실행의 게임 로그를 연 폴더</summary>
         public static string Folder { get; private set; }
         /// <summary>이번 실행의 로그 파일. 꺼져 있으면 null</summary>
         public static string FilePath { get; private set; }
@@ -37,31 +38,46 @@ namespace NightPatrol.Debugging
         private static void Begin()
         {
             Stop();   // 에디터에서 도메인 리로드를 끄면 static이 남아 있으므로 먼저 정리
-            try
-            {
-                Folder = Path.Combine(Application.persistentDataPath, "logs");
-                Directory.CreateDirectory(Folder);
-                var existing = Directory.GetFiles(Folder, "game_*.log").Select(Path.GetFileName);
-                foreach (string old in FilesToDelete(existing, KeepFiles - 1))
-                    TryDelete(Path.Combine(Folder, old));
+            Folder = null;
+            bool opened = DemoBuild.Built && Application.platform == RuntimePlatform.WindowsPlayer
+                && TryOpenLog(Path.GetDirectoryName(Application.dataPath));
+            if (!opened && !TryOpenLog(Application.persistentDataPath)) return;
 
-                FilePath = NewFilePath(Folder, DateTime.Now);
-                lock (gate)
-                {
-                    writer = new StreamWriter(FilePath, false, new UTF8Encoding(false)) { AutoFlush = true };
-                    clock = Stopwatch.StartNew();
-                    full = false;
-                    writer.Write(Header());
-                }
-            }
-            catch (Exception)
-            {
-                Stop();   // 폴더·파일을 못 만들면 조용히 끈다 (게임 진행에 영향 없음)
-                return;
-            }
             Application.logMessageReceivedThreaded += OnLog;
             Application.quitting += OnQuit;
             Debug.Log($"[Log] 기록 파일: {FilePath}");
+        }
+
+        private static bool TryOpenLog(string root)
+        {
+            string createdPath = null;
+            try
+            {
+                string folder = Path.Combine(root, "logs");
+                Directory.CreateDirectory(folder);
+                var existing = Directory.GetFiles(folder, "game_*.log").Select(Path.GetFileName);
+                lock (gate)
+                {
+                    var file = CreateLogFile(folder, DateTime.Now);
+                    createdPath = file.Name;
+                    writer = new StreamWriter(file, new UTF8Encoding(false));
+                    writer.AutoFlush = true;
+                    writer.Write(Header());
+                    clock = Stopwatch.StartNew();
+                    full = false;
+                    FilePath = createdPath;
+                    Folder = folder;
+                }
+                foreach (string old in FilesToDelete(existing, KeepFiles - 1))
+                    TryDelete(Path.Combine(folder, old));
+                return true;
+            }
+            catch (Exception)
+            {
+                lock (gate) CloseWriter();
+                if (createdPath != null) TryDelete(createdPath);
+                return false;
+            }
         }
 
         // 다른 스레드에서도 불린다. 여기서 Debug.Log를 부르면 자기 자신이 다시 불리므로 절대 부르지 않는다
@@ -123,12 +139,16 @@ namespace NightPatrol.Debugging
         }
 
         // 같은 초에 두 번 시작하면 덮어쓰지 않게 _1, _2를 붙인다 (이름순 = 시간순 유지)
-        private static string NewFilePath(string folder, DateTime now)
+        private static FileStream CreateLogFile(string folder, DateTime now)
         {
             string stem = $"game_{now.ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture)}";
-            string path = Path.Combine(folder, stem + ".log");
-            for (int i = 1; File.Exists(path); i++) path = Path.Combine(folder, $"{stem}_{i}.log");
-            return path;
+            for (int i = 0; ; i++)
+            {
+                string name = i == 0 ? stem : $"{stem}_{i}";
+                string path = Path.Combine(folder, name + ".log");
+                try { return new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read); }
+                catch (IOException) when (File.Exists(path)) { }
+            }
         }
 
         private static string Header()

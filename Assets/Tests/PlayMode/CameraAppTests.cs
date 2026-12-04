@@ -52,6 +52,26 @@ namespace NightPatrol.Tests
             public override void Deactivate() => IsActive = false;
         }
 
+        // 정상 물체와 바꿔 끼우는 것 (브로콜리 화분 ↔ 원래 화분, 주전자 ↔ 소화기처럼): 끄면 칸에 든 원래 물체가 다시 켜짐
+        private class SwapAnomaly : Anomaly
+        {
+            public GameObject odd, normal;
+
+            public override void Activate()
+            {
+                IsActive = true;
+                odd.SetActive(true);
+                normal.SetActive(false);
+            }
+
+            public override void Deactivate()
+            {
+                IsActive = false;
+                odd.SetActive(false);
+                normal.SetActive(true);
+            }
+        }
+
         private class BrokenAnomaly : Anomaly
         {
             public override void Activate() => IsActive = true;
@@ -79,6 +99,15 @@ namespace NightPatrol.Tests
             foreach (var go in created)
                 if (go != null) Object.DestroyImmediate(go);
             created.Clear();
+            // 찍혀서 꺼지는 모습의 복사본이 다음 시험에 남지 않게
+            CaptureVanish.StopAll();
+            if (CaptureVanish.Host != null) Object.DestroyImmediate(CaptureVanish.Host.gameObject);
+        }
+
+        private static IEnumerator WaitGameSeconds(float seconds)
+        {
+            float end = Time.time + seconds;
+            while (Time.time < end) yield return null;
         }
 
         private GameObject New(string name)
@@ -395,6 +424,124 @@ namespace NightPatrol.Tests
             Assert.IsTrue(takenAfter, "Captured 다음 Taken");
             CollectionAssert.AreEqual(new Anomaly[] { anomaly }, app.LastCapture.Captured);
             Assert.IsTrue(run.Judge().Passed, "찍고 사라진 것은 찍은 것");
+        }
+
+        // 12/02 찍혀서 꺼지는 모습: 끄기 직전 부품의 그림만 복사해 한 점으로 빨려 들어가게 하고 시간이 지나면 지운다.
+        // 원본은 바로 꺼지고(판정 그대로), 복사본은 충돌·이상현상이 없다. 빛 알갱이(PhotoFlash)가 맞출 가운데·크기·시간도 남긴다.
+        // 12/03: 끈 뒤에도 같은 자리에 남는 그림(정상 모습으로 바뀐 안내판·벨처럼 같은 렌더러)은 다 모일 때까지 숨겼다가 다시 켬
+        [UnityTest]
+        public IEnumerator Take_LeavesAShrinkingCopy_ThatHasNoColliderAndGoesAway()
+        {
+            yield return MakePhone();
+            var anomaly = AnomalyInFront();
+            var cube = anomaly.GetComponentInChildren<MeshRenderer>();
+            var center = cube.bounds.center;
+            Assert.IsTrue(app.VanishEffect, "기본은 켬");
+
+            Assert.IsNotNull(app.Take());
+
+            Assert.IsFalse(anomaly.IsActive, "원본은 바로 꺼짐");
+            Assert.IsTrue(run.Photos.IsCaptured(anomaly), "기록 그대로");
+            Assert.AreEqual(1, CaptureVanish.Running);
+            Assert.AreEqual(1, CaptureVanish.Host.childCount);
+            var copy = CaptureVanish.Host.GetChild(0);
+            Assert.AreSame(cube.GetComponent<MeshFilter>().sharedMesh, copy.GetComponent<MeshFilter>().sharedMesh, "같은 모양");
+            CollectionAssert.AreEqual(cube.sharedMaterials, copy.GetComponent<MeshRenderer>().sharedMaterials, "같은 재질");
+            Assert.IsNull(copy.GetComponent<Collider>(), "충돌 없음 — 다음 셔터의 가림·문 등에 안 걸림");
+            Assert.IsNull(copy.GetComponentInParent<Anomaly>(), "이상현상 아래가 아님");
+            Assert.That(Vector3.Distance(copy.position, cube.transform.position), Is.LessThan(0.05f), "처음엔 그 자리 (카메라 쪽으로 아주 조금)");
+            Assert.IsTrue(CaptureVanish.TryGetSpot(anomaly, out var spot));
+            Assert.That(Vector3.Distance(center, spot.Center), Is.LessThan(0.001f), "빛 알갱이도 같은 가운데");
+            Assert.AreEqual(1, spot.Parts);
+            Assert.That(spot.Radius, Is.InRange(CaptureVanish.MinRadius, CaptureVanish.MaxRadius));
+            Assert.IsFalse(cube.enabled, "같은 자리에 남는 그림은 다 모일 때까지 숨김");
+            Assert.IsTrue(cube.gameObject.activeSelf && cube.GetComponent<Collider>().enabled, "그림만 — 충돌·오브젝트는 그대로");
+
+            float before = copy.localScale.x;
+            yield return WaitGameSeconds(CaptureVanish.DefaultSeconds * 0.5f);
+            Assert.IsTrue(copy != null, "아직 사라지는 중");
+            Assert.Less(copy.localScale.x, before * 0.9f, "줄어듦");
+            Assert.IsFalse(cube.enabled, "아직 숨김");
+
+            yield return WaitGameSeconds(CaptureVanish.DefaultSeconds * 0.5f + 0.2f);
+            Assert.AreEqual(0, CaptureVanish.Running);
+            Assert.IsTrue(copy == null, "끝나면 지워짐");
+            Assert.IsFalse(CaptureVanish.TryGetSpot(anomaly, out _), "자리 기록도 끝남");
+            Assert.IsTrue(cube.enabled, "다 모이면 다시 보임");
+        }
+
+        // 12/03 사용자: 빛 알갱이가 다 모이기 전에 정상 물체(되돌아온 화분 등)가 먼저 보이던 것.
+        // 끄면서 켜진 칸 속 원래 물체는 켜진 채(충돌·조작 그대로) 그림만 다 모일 때까지 숨기고, 다 모이면 보임
+        [UnityTest]
+        public IEnumerator Take_ShowsTheRestoredObject_OnlyAfterTheSparksHaveGathered()
+        {
+            yield return MakePhone();
+            var (anomaly, normal) = SwapInFront();
+            var wall = GameObject.CreatePrimitive(PrimitiveType.Cube);   // 상관없는 물체
+            created.Add(wall);
+            wall.transform.position = new Vector3(3f, 1.6f, 6f);
+            var wallLook = wall.GetComponent<MeshRenderer>();
+
+            Assert.IsNotNull(app.Take());
+
+            Assert.IsFalse(anomaly.IsActive);
+            Assert.IsTrue(normal.gameObject.activeInHierarchy, "원래 물체는 바로 켜짐 (조작·판정 그대로)");
+            Assert.IsFalse(normal.enabled, "그림은 아직 — 이상한 모습이 빨려 들어가는 중");
+            Assert.IsTrue(wallLook.enabled, "상관없는 물체는 그대로");
+
+            yield return WaitGameSeconds(CaptureVanish.DefaultSeconds * 0.6f);
+            Assert.AreEqual(1, CaptureVanish.Running);
+            Assert.IsFalse(normal.enabled, "다 모이기 전");
+
+            yield return WaitGameSeconds(CaptureVanish.DefaultSeconds * 0.4f + 0.2f);
+            Assert.AreEqual(0, CaptureVanish.Running);
+            Assert.IsTrue(normal.enabled, "다 모이면 원래 물체가 보임");
+        }
+
+        // 숨긴 채로 층이 다시 시작하면 (F4·엘리베이터) 바로 되돌린다 — 다음 층 이상현상이 켜지기 전에
+        [UnityTest]
+        public IEnumerator NextFloor_ShowsTheHeldBackObjectAtOnce()
+        {
+            yield return MakePhone();
+            var (_, normal) = SwapInFront();
+
+            Assert.IsNotNull(app.Take());
+            Assert.IsFalse(normal.enabled);
+
+            run.Descend(true);
+
+            Assert.IsTrue(normal.enabled, "층이 다시 시작하면 바로 보임");
+            Assert.AreEqual(0, CaptureVanish.Running, "복사본도 지움");
+        }
+
+        // 화면 가운데(4m 앞)에 이상한 물체, 같은 자리에 꺼 둔 원래 물체 (칸에 듦)
+        private (SwapAnomaly anomaly, MeshRenderer normal) SwapInFront()
+        {
+            var anomaly = New("PlantReplaceAnomaly_01").AddComponent<SwapAnomaly>();
+            anomaly.odd = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            anomaly.odd.transform.SetParent(anomaly.transform, false);
+            anomaly.odd.transform.position = new Vector3(0f, 1.6f, 4f);
+            anomaly.normal = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            created.Add(anomaly.normal);
+            anomaly.normal.transform.position = new Vector3(0f, 1.6f, 4f);
+            anomaly.Activate();
+            Physics.SyncTransforms();
+            return (anomaly, anomaly.normal.GetComponent<MeshRenderer>());
+        }
+
+        [UnityTest]
+        public IEnumerator VanishEffectOff_StillTurnsItOff_WithoutACopy()
+        {
+            yield return MakePhone();
+            var anomaly = AnomalyInFront();
+            app.VanishEffect = false;
+
+            Assert.IsNotNull(app.Take());
+
+            Assert.IsFalse(anomaly.IsActive, "끄기는 그대로");
+            Assert.AreEqual(0, CaptureVanish.Running, "복사본 없음");
+            Assert.IsFalse(CaptureVanish.TryGetSpot(anomaly, out _));
+            Assert.IsTrue(anomaly.GetComponentInChildren<MeshRenderer>().enabled, "숨기지도 않음");
         }
 
         [UnityTest]

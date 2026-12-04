@@ -483,6 +483,7 @@ GameObject:
   - component: {fileID: 9075019998134237971}
   - component: {fileID: 3601201056383655185}
   - component: {fileID: 1503323067852493608}
+  - component: {fileID: 3901108614866534814}
   m_Layer: 0
   m_Name: Player
   m_TagString: Untagged
@@ -786,6 +787,44 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 08115f3db54d12646905eef1049bc752, type: 3}
   m_Name: 
   m_EditorClassIdentifier: NightPatrol::NightPatrol.Player.PlayerControl
+--- !u!114 &3901108614866534814
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2258116461089007196}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0e9f315f796ec954e8958050e4b5ea6b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: NightPatrol::NightPatrol.Audio.AmbienceSpots
+  windowRain:
+    clip: {fileID: 8300000, guid: a03b6766c6634709af1808db6715e909, type: 3}
+    volume: 0.5
+    fullVolumeDistance: 1.5
+    silentDistance: 12
+    spread: 120
+  skylightRain:
+    clip: {fileID: 0}
+    volume: 0.6
+    fullVolumeDistance: 3
+    silentDistance: 18
+    spread: 160
+  airCon:
+    clip: {fileID: 8300000, guid: dcdacc11f79dee044a760e00af7b37a6, type: 3}
+    volume: 0.5
+    fullVolumeDistance: 2
+    silentDistance: 10
+    spread: 90
+  windowSpacing: 6
+  openWindowBoost: 1.8
+  occludedVolume: 0.35
+  occludedCutoff: 900
+  checkInterval: 0.2
+  occlusionFadeSeconds: 0.25
+  startFadeSeconds: 1.5
+  endingFadeSeconds: 6
 --- !u!1 &3660377868929009871
 GameObject:
   m_ObjectHideFlags: 0
@@ -1470,13 +1509,15 @@ MonoBehaviour:
     innerRings: 1
     outerMinHits: 3
   vanishOnCapture: 1
+  vanishEffect: 1
+  vanishSeconds: 0.9
   limit: 3
   perFloor: []
   defaultShots: 12
   slack: 2
   flashSeconds: 0.15
   retakeSeconds: 0.3
-  reviewSeconds: 1.5
+  reviewSeconds: 0
   eye: {fileID: 0}
 --- !u!114 &7302915846620417128
 MonoBehaviour:
@@ -1505,6 +1546,7 @@ GameObject:
   - component: {fileID: 7284690424041931708}
   - component: {fileID: 7814258073009374606}
   - component: {fileID: 168504351861157368}
+  - component: {fileID: 7695912086523311996}
   m_Layer: 5
   m_Name: HUD
   m_TagString: Untagged
@@ -1629,6 +1671,21 @@ MonoBehaviour:
   fadeInOnStart: 1
   endCaption: "\uADFC\uBB34 \uC885\uB8CC"
   endSeconds: 3
+  rideSeconds: 2.2
+  rideShake: 1
+  fadeBetweenFloors: 0
+  phoneEnding: 1
+  firstFloor: 1
+  secondClockMinutes: 0
+  secondFloor: 5
+  phonePauseSeconds: 0.8
+  phoneLookSeconds: 2.6
+  phoneAwaySeconds: 1.6
+  chimeSeconds: 0.9
+  blackSeconds: 1.6
+  walkOutMeters: 26
+  walkOutSpeed: 2.15
+  lookUpPitch: -14
 --- !u!114 &168504351861157368
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1643,6 +1700,46 @@ MonoBehaviour:
   m_EditorClassIdentifier: NightPatrol::NightPatrol.Phone.SubtitleView
   text: {fileID: 0}
   fontSize: 30
+--- !u!114 &7695912086523311996
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5613635196623789360}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3a801e4476960134290117c2ee9da8db, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: NightPatrol::NightPatrol.Audio.SoundEmitter
+  cues:
+  - name: "\uBB38 \uB2EB\uD798"
+    clips:
+    - {fileID: 8300000, guid: 38e2ec253dc8418c963f32e84c5fd9b7, type: 3}
+    volume: 0.5
+    pitchJitter: 0.03
+    playOn: 3
+  - name: "\uD558\uD589"
+    clips:
+    - {fileID: 8300000, guid: 4dfdf010aae7436fae267406c81678df, type: 3}
+    volume: 0.7
+    pitchJitter: 0.02
+    playOn: 4
+  - name: "\uB3C4\uCC29"
+    clips:
+    - {fileID: 8300000, guid: 7777c1bb418921b41b2a9e64e9d11000, type: 3}
+    volume: 0.9
+    pitchJitter: 0
+    playOn: 2
+  - name: "\uBB38 \uC5F4\uB9BC"
+    clips:
+    - {fileID: 8300000, guid: f79941df2435492f8cb6734abbbb0057, type: 3}
+    volume: 0.75
+    pitchJitter: 0.03
+    playOn: 5
+  fullVolumeDistance: 2
+  silentDistance: 25
+  play2D: 1
 --- !u!1 &5973051484366748110
 GameObject:
   m_ObjectHideFlags: 0
@@ -2268,7 +2365,7 @@ MonoBehaviour:
   transitionSeconds: 0.2
   wheelRepeatSeconds: 0
   noticeSeconds: 2
-  cameraPosition: {x: 0, y: 0, z: 0.14}
+  cameraPosition: {x: 0, y: 0, z: 0.1}
   cameraEuler: {x: 0, y: 0, z: 90}
   cameraTransitionSeconds: 0.25
 --- !u!114 &5792616090195755345
@@ -2665,7 +2762,7 @@ MonoBehaviour:
     \uAC83 (\uACC4\uB2E8\uC2E4 \uBC29\uD654\uBB38 \uD3EC\uD568)"
   - "\uC81C4\uC870. \uCE35\uAC04 \uC774\uB3D9\uC740 \uC5D8\uB9AC\uBCA0\uC774\uD130\uB97C
     \uC774\uC6A9\uD560 \uAC83"
-  failureRecord: 1
+  failureRecord: 0
   displays:
   - floor: 5
     display: 0

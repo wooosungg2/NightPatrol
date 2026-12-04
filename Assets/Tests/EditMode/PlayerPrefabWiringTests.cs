@@ -134,6 +134,54 @@ namespace NightPatrol.Tests
             Assert.IsEmpty(problems, "전화 배치: " + string.Join(" / ", problems));
         }
 
+        // 12/04 엘리베이터 소리: 층 이동 연출(FloorTransition) 옆 SoundEmitter에 네 묶음이 각자의 순간으로 — 문 닫힘 → 출발(덜크덩) → 도착(띵) → 문 열림.
+        // 파일은 바꿔 넣어도 되지만 칸이 비거나 순간이 바뀌면 그때 조용해진다
+        [Test]
+        public void ElevatorSounds_SitNextToTheTransition_EachOnItsMoment()
+        {
+            var transition = prefab.GetComponentInChildren<FloorTransition>(true);
+            Assert.IsNotNull(transition, "FloorTransition 없음");
+            var emitter = transition.GetComponent<SoundEmitter>();
+            Assert.IsNotNull(emitter, "FloorTransition 옆에 SoundEmitter가 없음 (엘리베이터 소리가 안 남)");
+            var cues = (SoundEmitter.Cue[])typeof(SoundEmitter)
+                .GetField("cues", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(emitter);
+
+            var expected = new (string name, SoundEmitter.Moment moment)[]
+            {
+                (FloorTransition.DoorCloseCue, SoundEmitter.Moment.DoorsClosing),
+                (FloorTransition.DescendCue, SoundEmitter.Moment.RideStarted),
+                (FloorTransition.ArrivalCue, SoundEmitter.Moment.Arrived),
+                (FloorTransition.DoorOpenCue, SoundEmitter.Moment.DoorsOpening),
+            };
+            var problems = new List<string>();
+            foreach (var (name, moment) in expected)
+            {
+                var cue = Array.Find(cues ?? new SoundEmitter.Cue[0], c => c != null && c.name == name);
+                if (cue == null) { problems.Add($"'{name}' 묶음 없음"); continue; }
+                if (cue.playOn != moment) problems.Add($"'{name}'이 {cue.playOn} 순간 (기대 {moment})");
+                if (cue.clips == null || cue.clips.Length == 0 || Array.Exists(cue.clips, clip => clip == null)) problems.Add($"'{name}' 파일 칸이 비어 있음");
+                if (cue.volume <= 0f) problems.Add($"'{name}' 음량 0");
+            }
+            Assert.IsEmpty(problems, "엘리베이터 소리: " + string.Join(" / ", problems));
+        }
+
+        // 12/04: 화면 캔버스(Screen Space Overlay) 아래 오브젝트는 자리가 화면 좌표(플레이어에서 수백 m)라 3D 소리가 안 들린다 → Play 2D.
+        // HUD의 엘리베이터 소리가 12/03부터 이것 때문에 안 들렸음
+        [Test]
+        public void SoundEmitters_OnTheScreenCanvas_Are2D()
+        {
+            var problems = new List<string>();
+            foreach (var emitter in prefab.GetComponentsInChildren<SoundEmitter>(true))
+            {
+                bool onScreen = Array.Exists(emitter.GetComponentsInParent<Canvas>(true), c => c.renderMode == RenderMode.ScreenSpaceOverlay);
+                if (!onScreen) continue;
+                var play2D = new SerializedObject(emitter).FindProperty("play2D");
+                if (play2D == null) problems.Add("SoundEmitter.play2D 칸을 못 찾음 (이름이 바뀌었으면 이 테스트도 고칠 것)");
+                else if (!play2D.boolValue) problems.Add($"{emitter.name}: 화면 캔버스 아래인데 Play 2D가 꺼짐");
+            }
+            Assert.IsEmpty(problems, "3D라 안 들리는 소리: " + string.Join(" / ", problems));
+        }
+
         // 06_03: 홈 화면(PhoneScreen)이 전화 옆에, 독 앱(06_04 카메라·갤러리·전화·메시지·인터넷)은 Apps 아래 — 인스펙터에서 앱을 더하고 뺄 수 있게
         [Test]
         public void Phone_HasItsHomeScreen_AndTheDockApps()

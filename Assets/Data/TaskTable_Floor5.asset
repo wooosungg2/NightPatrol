@@ -41,7 +41,7 @@ MonoBehaviour:
     ids:
     - R24.Blind.*
     exception: 0
-  - label: "\uAD50\uC218\uC2E4 \uAD6C\uC5ED \uC7A0\uAE08 \uD655\uC778"
+  - label: "{room} \uCD9C\uC785\uBB38 \uC7A0\uAE08 \uD655\uC778"
     ids:
     - R05~R19.Door.*
     exception: 0

@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using NightPatrol.Anomalies;
+using NightPatrol.Demo;
 using NightPatrol.Interaction;
 using NightPatrol.Journal;
 using NightPatrol.Menu;
@@ -77,6 +79,12 @@ namespace NightPatrol.Debugging
         public string Id = string.Empty;
     }
 
+    /// <summary>이상현상 하나 (오브젝트 이름 = 시연 시나리오가 찾는 이름)</summary>
+    public sealed class AnomalyFact : ComponentFact
+    {
+        public string Name = string.Empty;
+    }
+
     /// <summary>씬 점검에 쓰는 사실들. Gather가 채우고 Check는 이 값만 본다 (테스트는 직접 채운다)</summary>
     public sealed class SceneFacts
     {
@@ -88,6 +96,7 @@ namespace NightPatrol.Debugging
         public readonly List<ComponentFact> MainCameras = new List<ComponentFact>();
         public readonly List<ComponentFact> Listeners = new List<ComponentFact>();
         public readonly List<PatrolFact> Objects = new List<PatrolFact>();
+        public readonly List<AnomalyFact> Anomalies = new List<AnomalyFact>();
         /// <summary>엘리베이터 문(송지우님 ElevatorDoors)이 하나도 없는지 — 층 이동 때 문 연출이 빠짐</summary>
         public bool NoElevatorDoors;
     }
@@ -180,6 +189,8 @@ namespace NightPatrol.Debugging
                     facts.Listeners.Add(Fact(listener));
                 foreach (var obj in root.GetComponentsInChildren<PatrolObject>(true))
                     facts.Objects.Add(new PatrolFact { Path = PathOf(obj.transform), Active = IsOn(obj), Target = obj, Id = obj.Id ?? string.Empty });
+                foreach (var anomaly in root.GetComponentsInChildren<Anomaly>(true))
+                    facts.Anomalies.Add(new AnomalyFact { Path = PathOf(anomaly.transform), Active = IsOn(anomaly), Target = anomaly, Name = anomaly.name });
             }
             facts.NoElevatorDoors = !anyDoors;
             return facts;
@@ -199,8 +210,11 @@ namespace NightPatrol.Debugging
             return string.Join(", ", missing);
         }
 
-        /// <summary>모은 사실로 점검한다 (순수 함수). 결과는 오류 → 경고 → 정보 순, 같은 수준은 나온 순서</summary>
-        public static List<CheckIssue> Check(SceneFacts facts, int previewFloor = DefaultPreviewFloor)
+        /// <summary>
+        /// 모은 사실로 점검한다 (순수 함수). 결과는 오류 → 경고 → 정보 순, 같은 수준은 나온 순서.
+        /// demoPlan이면 게임 씬(층 진행이 있는 씬)에 시연 빌드 시나리오도 대 본다 (씬 점검 창이 켬)
+        /// </summary>
+        public static List<CheckIssue> Check(SceneFacts facts, int previewFloor = DefaultPreviewFloor, bool demoPlan = false)
         {
             var issues = new List<CheckIssue>();
             if (facts == null) return issues;
@@ -280,8 +294,67 @@ namespace NightPatrol.Debugging
                 issues.Add(Info($"표 {t.TableName}: {t.Entries.Count}줄, 켜진 후보가 있는 줄 {rows.Count(r => r.Active > 0)}개", t.TableAsset));
             }
 
+            // 시연 빌드 시나리오 (게임 씬만): 팀원 맵을 합친 뒤 메뉴 한 번으로 시연 대상이 빠졌는지
+            if (demoPlan && facts.Runs.Count > 0)
+                issues.AddRange(CheckDemo(DemoPlan.Default(), facts, tasks.FirstOrDefault(t => t.HasTable)?.Entries));
+
             issues.Add(Info($"씬 {facts.SceneName}: 점검 사물 {facts.Objects.Count}개 (켜진 것 {facts.Objects.Count(o => o.Active)}개)"));
             return issues.OrderByDescending(i => i.Level).ToList();
+        }
+
+        /// <summary>
+        /// 시연 빌드의 층별 시나리오(DemoPlan)를 이 씬에 대 본다 (순수 함수): 켤 이상현상이 같은 이름으로 켜져 있는지
+        /// (DemoScenario는 켜진 오브젝트에서만 찾음 — 꺼져 있거나 이름이 바뀌면 시연에서 조용히 빠짐), 점검 사항 줄이 표 안이고
+        /// 그 대상이 그 줄의 대상이면서 씬에 켜져 있는지. 문제가 없으면 정보 한 줄
+        /// </summary>
+        public static List<CheckIssue> CheckDemo(IReadOnlyList<DemoFloor> plan, SceneFacts facts, IReadOnlyList<TaskTable.Entry> entries = null)
+        {
+            var issues = new List<CheckIssue>();
+            if (plan == null || facts == null) return issues;
+            foreach (var problem in DemoPlan.Problems(plan)) issues.Add(Error("시연 시나리오 표: " + problem));
+            var ids = facts.Objects.Where(o => o.Active && !string.IsNullOrEmpty(o.Id)).Select(o => o.Id)
+                .Distinct().OrderBy(id => id, StringComparer.Ordinal).ToList();
+            int anomalies = 0, rows = 0, missing = 0;
+            foreach (var floor in plan)
+            {
+                if (floor == null) continue;
+                foreach (var name in floor.anomalies ?? Array.Empty<string>())
+                {
+                    if (string.IsNullOrWhiteSpace(name)) continue;
+                    anomalies++;
+                    var found = facts.Anomalies.Where(a => a.Name == name).ToList();
+                    if (found.Count == 0)
+                    {
+                        missing++;
+                        issues.Add(Error($"시연 {floor.floor}층 이상현상 '{name}'이(가) 씬에 없음 — 시연에서 빠짐 (이름이 바뀌었으면 DemoPlan도)"));
+                    }
+                    else if (!found.Any(a => a.Active))
+                    {
+                        missing++;
+                        issues.Add(Error($"시연 {floor.floor}층 이상현상 '{name}'이(가) 꺼져 있음 — 꺼진 오브젝트는 켜지 못해 시연에서 빠짐", found[0].Target));
+                    }
+                }
+                foreach (var task in floor.tasks ?? Array.Empty<DemoTask>())
+                {
+                    if (task == null) continue;
+                    rows++;
+                    var entry = entries != null && task.row >= 1 && task.row <= entries.Count ? entries[task.row - 1] : null;
+                    if (entries != null && entry == null)
+                    {
+                        missing++;
+                        issues.Add(Error($"시연 {floor.floor}층 점검 사항 {task.row}번 줄이 점검 항목 표에 없음 (표 {entries.Count}줄)"));
+                        continue;
+                    }
+                    var candidates = entry != null ? TaskIds.Resolve(entry.ids, ids) : ids;
+                    if (string.IsNullOrEmpty(task.target) ? candidates.Count == 0 : !candidates.Any(id => TaskIds.Matches(task.target, id)))
+                    {
+                        missing++;
+                        issues.Add(Error($"시연 {floor.floor}층 점검 사항({task.row}번 줄)의 대상 '{task.target}'이(가) 씬에 켜진 그 줄 대상 중에 없음 — 그 줄이 빠짐"));
+                    }
+                }
+            }
+            if (missing == 0) issues.Add(Info($"시연 시나리오: 이상현상 {anomalies}개·점검 사항 {rows}개가 모두 씬에 있음"));
+            return issues;
         }
 
         /// <summary>점검 항목 표 검사 (순수 함수): 줄마다 DescribeRow의 문제점 + 같은 고정 문구·구역 이름 표</summary>

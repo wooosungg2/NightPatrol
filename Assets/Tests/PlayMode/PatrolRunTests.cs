@@ -353,6 +353,20 @@ namespace NightPatrol.Tests
             Assert.AreEqual(1, clearedCount);
         }
 
+        // 12/04 사용자 "층마다 1시간씩, 1층에서는 5시 32분 유지": 전화 시각이 지금 층을 따라감 (근무 시간 0초)
+        [Test]
+        public void ClockMinutes_AddAnHourPerFloor_AndHold0532OnTheLastFloor()
+        {
+            Assert.AreEqual(0, run.ClockMinutes, "5층 00:00");
+            run.JumpBy(1);
+            Assert.AreEqual(60, run.ClockMinutes, "4층 01:00");
+            run.JumpBy(2);
+            Assert.AreEqual(180, run.ClockMinutes, "2층 03:00");
+            run.JumpBy(1);
+            Assert.IsTrue(run.IsCleared);
+            Assert.AreEqual("05:32", PatrolRun.ClockText(run.ClockMinutes), "1층");
+        }
+
         [Test]
         public void JumpBy_ToLastFloor_Clears_WithoutStartingIt()
         {

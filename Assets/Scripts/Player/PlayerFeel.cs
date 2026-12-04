@@ -7,6 +7,7 @@ namespace NightPatrol.Player
     /// 걷는 느낌: 걸을 때 화면이 살짝 흔들리고(걸음마다 아래로, 두 걸음에 한 번 좌우) 발을 디딜 때마다 Stepped를 알린다
     /// (발소리는 PlayerSounds가 이걸 듣고 낸다 — 소리 파일은 PlayerSounds 한 곳).
     /// 달리면 흔들림이 커지고 시야가 조금 넓어진다. 값은 PlayerSettings (Head Bob·Step Length·Run Fov Boost).
+    /// 조작이 잠긴 채 연출이 몸을 옮기는 동안(1층 엔딩에서 엘리베이터 → 정문)에도 걷는 것처럼 흔들리고 발소리가 난다 (12/03).
     /// PlayerMovement가 실행 중에 붙인다 — 프리팹에 따로 붙일 필요 없음
     /// </summary>
     [DisallowMultipleComponent]
@@ -26,6 +27,35 @@ namespace NightPatrol.Player
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics() => HeadBobEnabled = true;
+
+        /// <summary>
+        /// 덜컹임 세기 (0 = 없음, 1 = 보통). 엘리베이터 운행 동안 FloorTransition이 넣는다. 설정의 화면 흔들림을 끄면 안 흔듦
+        /// </summary>
+        public float Shake { get; set; }
+        /// <summary>
+        /// 연출이 몸을 직접 옮기는 동안의 걷는 빠르기 (m/s). 0보다 크면 입력 대신 이 빠르기로 흔들리고 발소리가 난다
+        /// (12/03엔 1층 엔딩에서 광장으로 더 걸어 나갈 때 썼음 — 12/04부터 엔딩은 고정 화면으로 끊어 지금은 넣는 곳 없음). 넣지 않아도 조작이 잠긴 채 몸이 옮겨지면 그 빠르기로 (CarriedSpeed)
+        /// </summary>
+        public float CutsceneSpeed { get; set; }
+        /// <summary>
+        /// 조작이 잠긴 동안 다른 연출이 몸을 옮기는 빠르기 (m/s, 수평). 1층 엔딩에서 엘리베이터 → 정문(송지우님 EndingWalk)처럼
+        /// 입력 없이 옮겨지는 동안에도 이 빠르기로 흔들리고 발소리가 난다. 순간이동은 0
+        /// </summary>
+        public float CarriedSpeed { get; private set; }
+        /// <summary>
+        /// 연출 걷기 기준 빠르기 (m/s): 연출이 이 빠르기로 몸을 옮기면 평소 걷기(Walk Speed)와 같은 흔들림·걸음 박자 (초당 2걸음).
+        /// 연출은 평소보다 느긋하게 걸어서(1층 엔딩 1.2~1.3m/s) 빠르기를 그대로 쓰면 흔들림이 반쯤이고 걸음도 1초에 한 번뿐이었다
+        /// </summary>
+        public const float CutsceneStrollSpeed = 1.3f;
+        /// <summary>조작이 잠긴 동안 몸이 이보다 빠르게 옮겨지면 (m/s) 순간이동으로 보고 걸음으로 세지 않는다</summary>
+        public const float CarryTeleportSpeed = 8f;
+        private Vector3 lastBody;
+        private bool tracking;
+        /// <summary>덜컹임 1일 때 카메라가 움직이는 폭 (m)</summary>
+        public const float ShakeAmplitude = 0.012f;
+        /// <summary>덜컹임 떨림 빠르기 (초당)</summary>
+        public const float ShakeFrequency = 14f;
+        private float shakeTime;
 
         /// <summary>지금 카메라에 더한 흔들림 (카메라 부모 기준, m)</summary>
         public Vector3 Offset { get; private set; }
@@ -61,6 +91,8 @@ namespace NightPatrol.Player
         public void ResetFeel()
         {
             phase = amplitude = fovVelocity = 0f;
+            tracking = false;   // 순간이동한 거리를 걸음으로 세지 않게 다음 프레임부터 다시 잼
+            CarriedSpeed = 0f;
             Apply(Vector3.zero, 0f);
         }
 
@@ -68,7 +100,39 @@ namespace NightPatrol.Player
         {
             if (!bound || movement == null || movement.Settings == null || Time.deltaTime <= 0f) return;
             if (phone == null) phone = GetComponentInChildren<NightPatrol.Phone.PhoneHolder>(true);
-            Tick(movement.Settings, movement.Speed, movement.IsRunning, movement.IsGrounded, phone == null || !phone.IsInHand, Time.deltaTime);
+            Vector3 body = transform.position;
+            CarriedSpeed = tracking ? CarriedSpeedFrom(lastBody, body, Time.deltaTime) : 0f;
+            lastBody = body;
+            tracking = true;
+            bool allowFov = phone == null || !phone.IsInHand;
+            // 연출 걷기: Cutscene Speed를 넣었거나, 조작이 잠긴 채 다른 연출이 몸을 옮기는 중(엔딩 엘리베이터 → 정문)
+            float cutscene = CutsceneSpeed > 0f ? CutsceneSpeed : movement.IsBlocked ? CarriedSpeed : 0f;
+            if (cutscene > 0f) TickCutscene(movement.Settings, cutscene, allowFov, Time.deltaTime);
+            else Tick(movement.Settings, movement.Speed, movement.IsRunning, movement.IsGrounded, allowFov, Time.deltaTime);
+        }
+
+        /// <summary>
+        /// 연출 걷기 한 프레임: speed = 연출이 몸을 옮기는 빠르기 (m/s). Cutscene Stroll Speed로 걸으면 평소 걷기와 같은 흔들림·걸음 박자,
+        /// 걸음을 떼고 멈출 때처럼 느리면 그만큼 약하고 느리게. 연출은 몸 충돌체를 꺼 두기도 해서 땅에 닿은 것으로 본다
+        /// </summary>
+        public void TickCutscene(PlayerSettings settings, float speed, bool allowFovKick, float dt)
+        {
+            if (settings == null) return;
+            Tick(settings, CutsceneFeelSpeed(speed, settings.WalkSpeed), false, true, allowFovKick, dt);
+        }
+
+        /// <summary>연출 걷기 빠르기 → 같은 느낌의 평소 걷기 빠르기: Cutscene Stroll Speed면 Walk Speed, 그보다 느리면 비례, 빨라도 Walk Speed까지</summary>
+        public static float CutsceneFeelSpeed(float speed, float walkSpeed) =>
+            speed <= 0f || walkSpeed <= 0f ? 0f : Mathf.Min(walkSpeed, speed * walkSpeed / CutsceneStrollSpeed);
+
+        /// <summary>from → to로 dt초 동안 옮겨진 수평 빠르기 (m/s). Carry Teleport Speed보다 빠르면 순간이동으로 보고 0</summary>
+        public static float CarriedSpeedFrom(Vector3 from, Vector3 to, float dt)
+        {
+            if (dt <= 0f) return 0f;
+            Vector3 moved = to - from;
+            moved.y = 0f;
+            float speed = moved.magnitude / dt;
+            return speed > CarryTeleportSpeed ? 0f : speed;
         }
 
         /// <summary>
@@ -93,6 +157,8 @@ namespace NightPatrol.Player
             }
 
             var offset = BobOffset(phase, settings.BobHeight * amplitude, settings.BobSway * amplitude);
+            shakeTime += dt;
+            if (Shake > 0f && settings.HeadBob && HeadBobEnabled) offset += ShakeOffset(shakeTime, Shake);
             float target = running && moving && allowFovKick ? settings.RunFovBoost : 0f;
             fovKick = Mathf.SmoothDamp(fovKick, target, ref fovVelocity, 0.2f, Mathf.Infinity, dt);
             if (Mathf.Abs(fovKick) < 0.001f && target == 0f) fovKick = 0f;
@@ -107,6 +173,15 @@ namespace NightPatrol.Player
         {
             float c = Mathf.Cos(phase);
             return new Vector3(Mathf.Sin(phase) * sway, -c * c * height, 0f);
+        }
+
+        /// <summary>덜컹임 (t초, 세기 strength): 좌우·위아래로 잘게 떨림. 위아래가 조금 더 크다. strength 0이면 0</summary>
+        public static Vector3 ShakeOffset(float t, float strength)
+        {
+            if (strength <= 0f) return Vector3.zero;
+            float x = (Mathf.PerlinNoise(t * ShakeFrequency, 0.37f) - 0.5f) * 2f;
+            float y = (Mathf.PerlinNoise(0.71f, t * ShakeFrequency) - 0.5f) * 2f;
+            return new Vector3(x * ShakeAmplitude, y * ShakeAmplitude * 1.5f, 0f) * strength;
         }
 
         /// <summary>

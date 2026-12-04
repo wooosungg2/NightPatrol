@@ -796,7 +796,7 @@ namespace NightPatrol
 
 		// ── 2층 비상문 ──
 		// 2층 안내도(다른 층과 180° 뒤집혀 그려짐): 205호 옆 홀 위쪽 "비상구 ↑" = 5층 기준 홀 남쪽 벽 (5층은 창 + 학습 테이블 자리).
-		// 2층에서만 홀 남쪽 창·홀 소품을 숨기고 철제 양문 비상문(잠김)을 켬
+		// 2층에서는 남쪽 창과 학습공간만 비상문으로 바꾼다. 북쪽 창 앞 분리수거함은 순찰 층마다 보인다.
 		void BuildFloor2Exit(FloorLayoutData.FloorLayout layout, FloorVariants variants)
 		{
 			variants.floorSets.Clear();
@@ -815,7 +815,7 @@ namespace NightPatrol
 			FloorDetailBuilder.ExitSign(g2, new Vector3(0f, Mathf.Min(dh + 0.2f, ceilingHeight - 0.1f), -0.01f), Quaternion.Euler(0f, 180f, 0f));
 			var set = new FloorVariants.FloorSet { floor = 2 };
 			set.show.Add(g2.gameObject);
-			foreach (var path in new[] { "Window_Hall_S", "Corridor_Details/HallProps" })
+			foreach (var path in new[] { "Window_Hall_S", "Corridor_Details/HallProps/Hall_South_Study" })
 			{
 				var c = transform.Find(path);
 				if (c != null) set.hide.Add(c.gameObject);

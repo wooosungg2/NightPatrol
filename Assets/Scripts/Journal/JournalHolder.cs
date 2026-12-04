@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using NightPatrol.Controls;
 using NightPatrol.Interaction;
 using NightPatrol.Run;
 using UnityEngine;
@@ -55,6 +56,9 @@ namespace NightPatrol.Journal
         public bool IsMenuOpen { get; private set; }
         /// <summary>들거나 내릴 때 (true = 듦)</summary>
         public event Action<bool> RaisedChanged;
+        /// <summary>일지 키 이름 (조작 키에서 바꾼 키 포함). 키를 모르면 "Tab" — 첫 회차 안내 문구용</summary>
+        public string ToggleKey => toggleAction == null ? "Tab"
+            : KeyBindings.KeyName(toggleAction, KeyBindings.FindBindingIndex(toggleAction, null, KeyBindings.KeyboardMouse));
 
         private void Awake()
         {

@@ -1,4 +1,5 @@
-﻿using NightPatrol.Run;
+﻿using NightPatrol.Exterior;
+using NightPatrol.Run;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
@@ -10,7 +11,7 @@ namespace NightPatrol.Look
 	///
 	/// - 색: 채도를 조금 빼고 형광등처럼 초록·노란 기운, 필름 그레인, 옅은 비네트
 	/// - 안개: 복도 먼 곳이 흐려져서 이상현상이 멀리서 다 보이지 않게 (시야 끊기)
-	/// - 층이 내려갈수록 조금씩 더 이상해짐 (5층 약하게 → 2층 강하게). 1층 도착(엔딩)에서는 걷히면서 평범해짐
+	/// - 층이 내려갈수록 조금씩 더 이상해짐 (5층 약하게 → 2층 강하게). 1층에서는 순찰 효과가 걷히고 광장 먼 곳에 새벽 안개가 남는다.
 	/// - (선택) 형광등 웅웅 소리
 	/// 사용법: Floor5 씬 아무 오브젝트에 붙이고 Play. 전역 Volume을 실행 중에 만들고 메인 카메라의 Post Processing을 켠다.
 	/// 끄면(컴포넌트 체크 해제) 원래대로.
@@ -45,6 +46,12 @@ namespace NightPatrol.Look
 		[SerializeField] private Color fogColor = new Color(0.17f, 0.18f, 0.16f);
 		[Tooltip("세기 1일 때 안개 시작·끝 거리 (m). 세기가 클수록 가까워짐")]
 		[SerializeField] private Vector2 fogRange = new Vector2(9f, 32f);
+		[Tooltip("1층 광장의 어스름한 청회색 안개 (12/04 사용자: 엔딩이 너무 밝음 → 어둡게). 정문 밖을 걸으면 EndingWindows가 밤 안개로 이어 받음")]
+		[SerializeField] private Color endingFogColor = new Color(0.1f, 0.11f, 0.14f);
+		[Tooltip("1층 광장에서 안개가 시작하고 시야가 완전히 흐려지는 거리 (m)")]
+		[SerializeField] private Vector2 endingFogRange = new Vector2(8f, 70f);
+		[Tooltip("1층 엔딩에서 정문 밖을 걷는 동안(EndingWindows가 안개를 맡은 동안) 블룸 세기. 다시 켜진 창이 밤 안개 속에서 번져 보이게 (12/04)")]
+		[SerializeField, Range(0f, 3f)] private float endingBloom = 0.6f;
 
 		[Header("형광등 소리 (선택)")]
 		[SerializeField] private AudioClip humLoop;
@@ -57,6 +64,7 @@ namespace NightPatrol.Look
 		PatrolRun run;
 		int topFloor = 5;
 		float strength, target;
+		float shotBloom;
 		Volume volume;
 		VolumeProfile profile;
 		ColorAdjustments color;
@@ -128,14 +136,29 @@ namespace NightPatrol.Look
 
 		void OnFloor(int floor) => target = StrengthFor(floor, topFloor, lastFloor, topFloorStrength, lastFloorStrength);
 
-		void OnCleared() => target = 0f;   // 1층(엔딩): 걷히면서 평범해짐
+		void OnCleared()
+		{
+			target = 0f;
+			Apply();
+		}
 
 		void Update()
 		{
+			UpdateEndingBloom();
 			if (Mathf.Approximately(strength, target)) return;
 			strength = Mathf.MoveTowards(strength, target, Time.deltaTime / blendSeconds * Mathf.Max(1f, lastFloorStrength));
 			Apply();
 			if (hum != null) hum.volume = humVolume * Mathf.Clamp01(strength + 0.3f);
+		}
+
+		// 1층 엔딩 정문 밖(EndingWindows가 안개를 맡은 동안)에서만 블룸을 더한다. 세기 변화가 없어도 바로 반영
+		void UpdateEndingBloom()
+		{
+			var windows = EndingWindows.Current;
+			float want = windows != null && windows.IsMisted ? endingBloom : 0f;
+			if (Mathf.Approximately(shotBloom, want)) return;
+			shotBloom = want;
+			if (glow != null) glow.intensity.Override(bloom * Mathf.Clamp01(Mathf.Max(0f, strength)) + shotBloom);
 		}
 
 		void BuildVolume()
@@ -178,10 +201,24 @@ namespace NightPatrol.Look
 				vig.intensity.Override(Mathf.Clamp01(vignette * s));
 				chroma.intensity.Override(Mathf.Clamp01(chromatic * s * s));          // 아래층에서만 눈에 띄게
 				lens.intensity.Override(Mathf.Clamp(lensDistortion * Mathf.Max(0f, s - 0.7f) * 2f, -1f, 1f));
-				glow.intensity.Override(bloom * Mathf.Clamp01(s));
+				glow.intensity.Override(bloom * Mathf.Clamp01(s) + shotBloom);
 			}
 			if (fog)
 			{
+				if (run != null && run.IsCleared)
+				{
+					// 도착할 때 남아 있던 복도 안개가 걷히며 광장의 먼 배경만 흐려진다.
+					float last = Mathf.Max(lastFloorStrength, 0.3f);
+					float corridor = Mathf.Clamp01(s / last);
+					float near = Mathf.Lerp(endingFogRange.x, fogRange.x / last, corridor);
+					float far = Mathf.Lerp(endingFogRange.y, fogRange.y / last, corridor);
+					RenderSettings.fog = true;
+					RenderSettings.fogMode = FogMode.Linear;
+					RenderSettings.fogColor = Color.Lerp(endingFogColor, fogColor, corridor);
+					RenderSettings.fogStartDistance = Mathf.Max(0f, near);
+					RenderSettings.fogEndDistance = Mathf.Max(RenderSettings.fogStartDistance + 1f, far);
+					return;
+				}
 				bool on = s > 0.02f;
 				RenderSettings.fog = on || fog0;
 				if (on)
