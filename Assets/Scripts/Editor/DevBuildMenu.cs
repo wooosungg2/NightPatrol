@@ -152,7 +152,7 @@ namespace NightPatrol.Editor
 
             var summary = report.summary;
             bool succeeded = summary.result == BuildResult.Succeeded;
-            if (succeeded) WriteInfo(folder, release, demo, now, scenes, summary.platform.ToString());
+            if (succeeded) WriteInfo(folder, release, demo, now, scenes, summary.platform);
             string line = DevBuildPlan.Summary(succeeded, scenes, summary.platform.ToString(),
                 exe, summary.totalSize, summary.totalTime, summary.totalErrors, release, demo);
             if (succeeded) Debug.Log(line);
@@ -243,15 +243,17 @@ namespace NightPatrol.Editor
         }
 
         // build.txt: 브랜치·커밋은 .git 폴더의 파일에서, 커밋 안 한 변경 수는 git 프로그램으로 (없으면 "변경 여부 모름")
-        private static void WriteInfo(string folder, bool release, bool demo, DateTime builtAt, string[] scenes, string target)
+        private static void WriteInfo(string folder, bool release, bool demo, DateTime builtAt, string[] scenes, BuildTarget target)
         {
             try
             {
                 var (branch, commit) = DevBuildPlan.GitHead(ReadGitFile);
                 int uncommitted = string.IsNullOrEmpty(commit) ? -1 : DevBuildPlan.UncommittedCount(GitStatus());
                 string stamp = DevBuildPlan.Stamp(release, builtAt, branch, commit, uncommitted, demo);
-                string text = DevBuildPlan.InfoText(stamp, scenes, target, Application.unityVersion, PlayerSettings.bundleVersion,
-                    DevBuildPlan.LogFolder(PlayerSettings.companyName, PlayerSettings.productName));
+                string logFolder = DevBuildPlan.LogFolder(PlayerSettings.companyName, PlayerSettings.productName);
+                if (demo && (target == BuildTarget.StandaloneWindows || target == BuildTarget.StandaloneWindows64))
+                    logFolder = $"실행 파일 옆 logs 폴더 (여기에 쓸 수 없으면 {logFolder})";
+                string text = DevBuildPlan.InfoText(stamp, scenes, target.ToString(), Application.unityVersion, PlayerSettings.bundleVersion, logFolder);
                 File.WriteAllText(Path.Combine(folder, DevBuildPlan.InfoFileName), text, new UTF8Encoding(true));   // BOM: 메모장에서 한글이 안 깨지게
                 Debug.Log($"[Build] {DevBuildPlan.InfoFileName}: {stamp}");
             }
