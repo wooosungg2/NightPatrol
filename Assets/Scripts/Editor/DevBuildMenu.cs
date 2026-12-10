@@ -333,6 +333,8 @@ namespace NightPatrol.Editor
         // Unity 6.4는 순서 0에서 정적 메시를 결합한다. TextureTiler는 실행 시 원본 Cube에 타일 반복을 적용한다.
         public int callbackOrder => -1;
 
+        private static readonly int BaseMapId = Shader.PropertyToID("_BaseMap");
+
         public void OnProcessScene(Scene scene, BuildReport report)
         {
             if (report == null) return;
@@ -346,9 +348,11 @@ namespace NightPatrol.Editor
             if (!floor.TryGetComponent<TextureTiler>(out var tiler) || !tiler.enabled) return;
             foreach (var renderer in floor.GetComponentsInChildren<MeshRenderer>(true))
             {
+                // TextureTiler가 반복을 맞추는 큐브(텍스처가 있는 재질, 포스터 제외)는 모두 결합에서 뺀다.
+                // 바닥만 빼면 천장·벽 텍스처가 빌드에서 늘어나 보임 (12/04)
                 var material = renderer.sharedMaterial;
-                if (material == null || (material != floor.corridorFloorMaterial && material != floor.recessFloorMaterial
-                    && material != floor.shellFloorMaterial)) continue;
+                if (material == null || !material.HasProperty(BaseMapId) || material.GetTexture(BaseMapId) == null
+                    || material.name.StartsWith("Poster_")) continue;
                 if (!renderer.TryGetComponent<MeshFilter>(out var filter) || filter.sharedMesh == null
                     || filter.sharedMesh.name != "Cube") continue;
 

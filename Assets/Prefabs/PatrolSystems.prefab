@@ -207,8 +207,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 42ad5581a7f6403db003a0d918b3664a, type: 3}
   m_Name: 
   m_EditorClassIdentifier: NightPatrol.Look::NightPatrol.Look.AtmosphereLook
-  topFloorStrength: 0.6
-  lastFloorStrength: 1.3
+  topFloorStrength: 0.35
+  lastFloorStrength: 1.7
   lastFloor: 2
   blendSeconds: 2
   saturation: -14
@@ -223,6 +223,7 @@ MonoBehaviour:
   fog: 1
   fogColor: {r: 0.17, g: 0.18, b: 0.16, a: 1}
   fogRange: {x: 9, y: 32}
+  fogStrengthCap: 1.3
   humLoop: {fileID: 0}
   humVolume: 0.12
   enableCameraPostProcessing: 1

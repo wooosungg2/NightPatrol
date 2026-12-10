@@ -165895,8 +165895,8 @@ MonoBehaviour:
   dawnExposure: 0.42
   dawnAtmosphere: 0.9
   dawnAmbient: {r: 0.3, g: 0.31, b: 0.34, a: 1}
-  morningLoop: {fileID: 0}
-  morningVolume: 0.4
+  morningLoop: {fileID: 8300000, guid: 2a4ce86fb77ed574f8b31e00a5539b9c, type: 3}
+  morningVolume: 0.8
 --- !u!114 &541806433
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -364214,6 +364214,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: NightPatrol::NightPatrol.GroundExit
   exitZ: 1.4000001
   halfWidth: 1.7
+  farBoundary: {fileID: 0}
 --- !u!1 &1173405986
 GameObject:
   m_ObjectHideFlags: 0

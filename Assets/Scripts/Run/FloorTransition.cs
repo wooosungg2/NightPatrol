@@ -96,6 +96,29 @@ namespace NightPatrol.Run
         [SerializeField, Min(0f)] private float idleSeconds = 12f;
         [Tooltip("걸을 수 있는 광장 넓이: 정문에서 좌우 (m), 앞으로 (m). 광장 바닥엔 충돌체가 없어 이 넓이만큼 보이지 않는 바닥·벽을 깐다")]
         [SerializeField] private Vector2 strollArea = new Vector2(16f, 28f);
+        [Header("자동 보행 (12/04)")]
+        [Tooltip("정문 밖 장면을 자동으로 (12/04 사용자): 휴대폰을 넣고 잠깐 섰다가 → 새벽 광장 쪽으로 천천히 걸어감 (어두워지지 않음) → " +
+                 "등 뒤 건물에서 엘리베이터 '띵' 소리와 함께 한 번에 밤이 됨 → 잠깐 정적 → 저절로 뒤돌아 건물을 봄 → 창에 불. 끄면 예전처럼 직접 걷고 뒤돌기")]
+        [SerializeField] private bool autoStroll = true;
+        [Tooltip("휴대폰을 넣은 뒤 걷기 전에 가만히 서 있는 시간 (초). 새벽 새소리를 듣는 숨 고르기")]
+        [SerializeField, Min(0f)] private float autoStartDelay = 2f;
+        [Tooltip("광장 쪽으로 걸어가는 거리 (m). 끝나기 조금 전(Auto Chime Lead Meters)에 '띵'과 함께 밤이 됨")]
+        [SerializeField, Min(0.5f)] private float autoWalkMeters = 7f;
+        [Tooltip("걷는 빠르기 (m/s). 건물 안 엔딩 보행(EndingWalk Walk Speed Override 1.6)과 같게")]
+        [SerializeField, Min(0.3f)] private float autoWalkSpeed = 1.6f;
+        [Tooltip("'띵'이 나는 지점: 다 걷기 이만큼 전 (m). 소리가 난 뒤 몇 걸음 느려지며 멈춘다 (12/04 사용자: 멈춘 뒤에 소리가 나면 어색)")]
+        [SerializeField, Min(0f)] private float autoChimeLeadMeters = 1.5f;
+        [Tooltip("멈춘 뒤 뒤돌기 전 정적 (초)")]
+        [SerializeField, Min(0f)] private float autoTurnDelay = 0.6f;
+        [Tooltip("뒤도는 빠르기 (도/초). 120이면 1.5초에 반 바퀴")]
+        [SerializeField, Range(20f, 360f)] private float autoTurnSpeed = 120f;
+        [Tooltip("뒤돌며 건물을 올려다보는 시선 (도, − = 위)")]
+        [SerializeField, Range(-30f, 10f)] private float autoLookPitch = -10f;
+        [Header("엔딩 휴대폰 (12/04)")]
+        [Tooltip("엔딩에서 휴대폰을 손 자리 대신 화면 가운데로 크게 든다 (시각이 바뀌는 게 잘 보이게)")]
+        [SerializeField] private bool centerPhone = true;
+        [Tooltip("두 번째로 볼 때 처음엔 첫 시각(05:32 · 1층)이 보이다가 이 시간 뒤 00:00 · 5층으로 바뀜 (초). 0이면 처음부터 00:00")]
+        [SerializeField, Min(0f)] private float flipSeconds = 0.9f;
         [Tooltip("위층부터 창에 불이 다 켜지는 시간 (초)")]
         [SerializeField, Min(0f)] private float lightUpSeconds = 3f;
         [Tooltip("다 켜진 뒤 휴대폰을 꺼내기까지 (초)")]
@@ -113,6 +136,8 @@ namespace NightPatrol.Run
         private int strollSteps;
         private float lastStepTime;
         private bool stepGoalPending;
+        // 자동 보행에서 '띵'을 이미 울렸는지 (그러면 마지막 휴대폰 뒤의 '띵'은 생략)
+        private bool strollChimed;
 
         /// <summary>1층 엔딩에서 정문 밖을 직접 걷는 중인지 (1층 시각을 본 뒤 ~ 뒤돌아 건물을 볼 때까지)</summary>
         public bool IsStrolling { get; private set; }
@@ -279,7 +304,9 @@ namespace NightPatrol.Run
         private IEnumerator EndShiftRoutine()
         {
             Begin();
-            yield return WaitDoors(false);
+            // 정문 밖이면 등 뒤 엘리베이터 문이 닫히길 기다리지 않음 (12/04 사용자: 나와서 시각을 보기까지 너무 김)
+            if (HasDoors && player != null && StandsOutside(NearestExit(player.transform.position), player.transform.position)) doors.Close();
+            else yield return WaitDoors(false);
             var phone = phoneEnding && player != null ? player.GetComponentInChildren<PhoneHolder>(true) : null;
             if (phone != null && phone.isActiveAndEnabled)
             {
@@ -308,8 +335,9 @@ namespace NightPatrol.Run
             var exit = player != null ? NearestExit(player.transform.position) : null;
             bool outside = exit != null && windows != null && windows.Ready && StandsOutside(exit, player.transform.position);
             yield return new WaitForSeconds(phonePauseSeconds);
-            ShowPhoneFace(screen, run.ClockMinutes, firstFloor);   // 1층 근무 시각 (05:32, 플레이가 길었으면 그 시각)
-            phone.TakeOutForCutscene();
+            int firstMinutes = run.ClockMinutes;
+            ShowPhoneFace(screen, firstMinutes, firstFloor);   // 1층 근무 시각 (05:32, 플레이가 길었으면 그 시각)
+            phone.TakeOutForCutscene(centerPhone);
             yield return new WaitForSeconds(phoneLookSeconds);
             phone.Stow();
             if (outside)
@@ -320,10 +348,17 @@ namespace NightPatrol.Run
                 SetStrollFree(false);
             }
             else yield return new WaitForSeconds(phoneAwaySeconds);
-            ShowPhoneFace(screen, secondClockMinutes, secondFloor);
-            phone.TakeOutForCutscene();
+            // 둘째: 아까 본 시각이 잠깐 보이다가 눈앞에서 00:00 · 5층으로 바뀐다 (12/04 사용자: 시간 변화가 확 느껴지게)
+            ShowPhoneFace(screen, flipSeconds > 0f ? firstMinutes : secondClockMinutes, flipSeconds > 0f ? firstFloor : secondFloor);
+            phone.TakeOutForCutscene(centerPhone);
+            if (flipSeconds > 0f)
+            {
+                yield return new WaitForSeconds(flipSeconds);
+                ShowPhoneFace(screen, secondClockMinutes, secondFloor);
+            }
             yield return new WaitForSeconds(phoneLookSeconds);
-            PlayCue(ArrivalCue);
+            if (!strollChimed) PlayCue(ArrivalCue);   // 자동 보행에서 이미 '띵'이 났으면 다시 울리지 않음
+            strollChimed = false;
             yield return new WaitForSeconds(chimeSeconds);
             IsPhoneEnding = false;
         }
@@ -349,6 +384,11 @@ namespace NightPatrol.Run
             float start = Vector3.Dot(body.position - door, outward);
             windows.BeginDusk();
             StrollDarkness = 0f;
+            if (autoStroll)
+            {
+                yield return AutoStroll(windows, body, door, outward, start);
+                yield break;
+            }
             float goal = 0f, freeAt = Time.time, darkFor = 0f;
             if (feel == null) feel = player.GetComponent<PlayerFeel>();
             strollSteps = 0;
@@ -381,6 +421,68 @@ namespace NightPatrol.Run
                 IsStrolling = false;
             }
             if (player != null) player.SetBlocked(this, true);   // 불이 켜지는 동안 멈춰 섬 (시점은 그대로 둘러볼 수 있음)
+        }
+
+        // 자동 보행 (12/04 사용자: 휴대폰 보고 바로 걸어가는 게 어색 + 뒤돌아볼 계기가 필요).
+        // 조작은 잠긴 채 몸만 옮긴다 (잠긴 채 옮겨지면 PlayerFeel이 그 빠르기로 흔들리고 발소리를 냄).
+        // 숨 고르기 → 새벽 광장 쪽으로 걸음 → 등 뒤에서 엘리베이터 '띵' + 한 번에 밤 → 정적 → 정문 쪽으로 돌며 건물을 올려다봄
+        private IEnumerator AutoStroll(EndingWindows windows, Transform body, Vector3 door, Vector3 outward, float start)
+        {
+            var cc = player.GetComponent<CharacterController>();
+            IsStrolling = true;
+            strollChimed = false;
+            try
+            {
+                windows.Dusk(0f);
+                yield return new WaitForSeconds(autoStartDelay);
+                Quaternion away = Quaternion.LookRotation(outward, Vector3.up);
+                float lead = Mathf.Min(autoChimeLeadMeters, autoWalkMeters * 0.5f);
+                while (body != null)
+                {
+                    float walked = Vector3.Dot(body.position - door, outward) - start;
+                    float left = autoWalkMeters - walked;
+                    if (left <= 0.02f) break;
+                    if (!strollChimed && left <= lead)
+                    {
+                        // 계기: 걷는 중에 등 뒤 건물에서 엘리베이터 도착 소리, 그 순간 새벽이 한 번에 밤으로 (새소리도 뚝)
+                        PlayCue(ArrivalCue);
+                        strollChimed = true;
+                        StrollDarkness = 1f;
+                        windows.Dusk(1f);
+                    }
+                    float dt = Time.deltaTime;
+                    // 소리가 난 뒤엔 남은 거리만큼 느려지며 멈춤 (놀라서 걸음이 멎는 느낌)
+                    float speed = strollChimed && lead > 0f ? autoWalkSpeed * Mathf.Clamp(left / lead, 0.3f, 1f) : autoWalkSpeed;
+                    body.rotation = Quaternion.RotateTowards(body.rotation, away, autoTurnSpeed * dt);
+                    Vector3 step = outward * Mathf.Min(left, speed * dt) + Vector3.down * 2f * dt;
+                    if (cc != null && cc.enabled) cc.Move(step); else body.position += new Vector3(step.x, 0f, step.z);
+                    yield return null;
+                }
+                if (!strollChimed)
+                {
+                    PlayCue(ArrivalCue);
+                    strollChimed = true;
+                    StrollDarkness = 1f;
+                    windows.Dusk(1f);
+                }
+                yield return new WaitForSeconds(autoTurnDelay);
+                float pitch0 = look != null ? look.Pitch : 0f, turned = 0f;
+                while (body != null && !FacesToward(body, door, 2f))
+                {
+                    float dt = Time.deltaTime;
+                    Vector3 to = Vector3.ProjectOnPlane(door - body.position, Vector3.up);
+                    if (to.sqrMagnitude < 1e-4f) break;
+                    body.rotation = Quaternion.RotateTowards(body.rotation, Quaternion.LookRotation(to.normalized, Vector3.up), autoTurnSpeed * dt);
+                    turned = Mathf.Min(1f, turned + autoTurnSpeed * dt / 180f);
+                    if (look != null) look.SetPitch(Mathf.Lerp(pitch0, autoLookPitch, Mathf.SmoothStep(0f, 1f, turned)));
+                    yield return null;
+                }
+                if (look != null) look.SetPitch(autoLookPitch);
+            }
+            finally
+            {
+                IsStrolling = false;
+            }
         }
 
         private void OnStrollStep(bool running)

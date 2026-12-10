@@ -420,6 +420,7 @@ namespace NightPatrol.Tests
             SetField(transition, "turnWaitSeconds", turnWaitSeconds);
             SetField(transition, "lightUpSeconds", 0.2f);
             SetField(transition, "litSeconds", 0f);
+            SetField(transition, "autoStroll", false);   // 이 테스트들은 직접 걷기·뒤돌기 (자동 보행은 시연용, 12/04)
         }
 
         // 12/04 사용자: 나가자마자 휴대폰으로 시간(05:42) 확인 → 직접 걸으며 한 걸음마다 어두워짐(새벽 → 밤) → 다 어두워진 뒤 뒤돌면 창에 불이 켜짐 → 00:00.

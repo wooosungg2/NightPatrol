@@ -265,7 +265,7 @@ MonoBehaviour:
   m_spriteAsset: {fileID: 0}
   m_tintAllSprites: 0
   m_StyleSheet: {fileID: 0}
-  m_TextStyleHashCode: 0
+  m_TextStyleHashCode: -1183493901
   m_overrideHtmlColors: 0
   m_faceColor:
     serializedVersion: 2
@@ -957,7 +957,7 @@ Camera:
   m_GameObject: {fileID: 3831980625602422745}
   m_Enabled: 1
   serializedVersion: 2
-  m_ClearFlags: 1
+  m_ClearFlags: 4
   m_BackGroundColor: {r: 0.19215687, g: 0.3019608, b: 0.4745098, a: 0}
   m_projectionMatrixMode: 1
   m_GateFitMode: 2
@@ -1130,7 +1130,7 @@ MonoBehaviour:
   m_spriteAsset: {fileID: 0}
   m_tintAllSprites: 0
   m_StyleSheet: {fileID: 0}
-  m_TextStyleHashCode: 0
+  m_TextStyleHashCode: -1183493901
   m_overrideHtmlColors: 0
   m_faceColor:
     serializedVersion: 2
@@ -1596,7 +1596,7 @@ Canvas:
   m_SortingBucketNormalizedSize: 0
   m_VertexColorAlwaysGammaSpace: 0
   m_UseReflectionProbes: 0
-  m_AdditionalShaderChannelsFlag: 0
+  m_AdditionalShaderChannelsFlag: 25
   m_UpdateRectTransformForStandalone: 0
   m_SortingLayerID: 0
   m_SortingOrder: 10
@@ -1683,9 +1683,25 @@ MonoBehaviour:
   phoneAwaySeconds: 1.6
   chimeSeconds: 0.9
   blackSeconds: 1.6
-  walkOutMeters: 26
-  walkOutSpeed: 2.15
-  lookUpPitch: -14
+  strollEnding: 1
+  darkenMeters: 16
+  stepFadeSeconds: 0.12
+  turnAngle: 45
+  turnWaitSeconds: 10
+  idleSeconds: 12
+  strollArea: {x: 16, y: 28}
+  autoStroll: 1
+  autoStartDelay: 2
+  autoWalkMeters: 13
+  autoWalkSpeed: 1.7
+  autoChimeLeadMeters: 1.5
+  autoTurnDelay: 0.6
+  autoTurnSpeed: 120
+  autoLookPitch: -20
+  centerPhone: 1
+  flipSeconds: 0.9
+  lightUpSeconds: 3
+  litSeconds: 1.2
 --- !u!114 &168504351861157368
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1904,7 +1920,7 @@ MonoBehaviour:
   m_fontMaterials: []
   m_fontColor32:
     serializedVersion: 2
-    rgba: 4294967295
+    rgba: 4278190080
   m_fontColor: {r: 0, g: 0, b: 0, a: 1}
   m_enableVertexGradient: 0
   m_colorMode: 3
@@ -1917,7 +1933,7 @@ MonoBehaviour:
   m_spriteAsset: {fileID: 0}
   m_tintAllSprites: 0
   m_StyleSheet: {fileID: 0}
-  m_TextStyleHashCode: 0
+  m_TextStyleHashCode: -1183493901
   m_overrideHtmlColors: 0
   m_faceColor:
     serializedVersion: 2
@@ -2054,7 +2070,7 @@ MonoBehaviour:
   m_spriteAsset: {fileID: 0}
   m_tintAllSprites: 0
   m_StyleSheet: {fileID: 0}
-  m_TextStyleHashCode: 0
+  m_TextStyleHashCode: -1183493901
   m_overrideHtmlColors: 0
   m_faceColor:
     serializedVersion: 2
@@ -2337,6 +2353,7 @@ MonoBehaviour:
     playOn: 0
   fullVolumeDistance: 1
   silentDistance: 20
+  play2D: 0
 --- !u!114 &1901657587741560279
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -2368,6 +2385,9 @@ MonoBehaviour:
   cameraPosition: {x: 0, y: 0, z: 0.1}
   cameraEuler: {x: 0, y: 0, z: 90}
   cameraTransitionSeconds: 0.25
+  centerPosition: {x: 0, y: -0.01, z: 0.19}
+  centerEuler: {x: 0, y: 0, z: 0}
+  centerTransitionSeconds: 0.35
 --- !u!114 &5792616090195755345
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -2401,6 +2421,7 @@ MonoBehaviour:
   display: {fileID: 0}
   createDefaultApps: 1
   brightness: 0.9
+  showFloor: 0
 --- !u!1 &8164797716064805361
 GameObject:
   m_ObjectHideFlags: 0
@@ -2625,7 +2646,7 @@ MonoBehaviour:
   m_spriteAsset: {fileID: 0}
   m_tintAllSprites: 0
   m_StyleSheet: {fileID: 0}
-  m_TextStyleHashCode: 0
+  m_TextStyleHashCode: -1183493901
   m_overrideHtmlColors: 0
   m_faceColor:
     serializedVersion: 2
@@ -2733,7 +2754,7 @@ Canvas:
   m_SortingBucketNormalizedSize: 0
   m_VertexColorAlwaysGammaSpace: 0
   m_UseReflectionProbes: 0
-  m_AdditionalShaderChannelsFlag: 0
+  m_AdditionalShaderChannelsFlag: 25
   m_UpdateRectTransformForStandalone: 0
   m_SortingLayerID: 0
   m_SortingOrder: 0
