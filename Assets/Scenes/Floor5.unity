@@ -63260,6 +63260,17 @@ Transform:
   m_Children: []
   m_Father: {fileID: 1574396807}
   m_LocalEulerAnglesHint: {x: 0, y: 270, z: 0}
+--- !u!114 &209123495 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 8324897074110834548, guid: 63222f72b668bc5439f5e240af7c40a0, type: 3}
+  m_PrefabInstance: {fileID: 6685825615703267223}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 472f4616272f25145974812c7c24eeee, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: NightPatrol::NightPatrol.Anomalies.MonitorGlitchAnomaly
 --- !u!1 &209217817
 GameObject:
   m_ObjectHideFlags: 0
@@ -254784,6 +254795,11 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 819123550}
   m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!4 &819530954 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 1151388028547126963, guid: 76394c6f0f3fec84e9a5381e832f86b0, type: 3}
+  m_PrefabInstance: {fileID: 285954537}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1 &819858690
 GameObject:
   m_ObjectHideFlags: 0
@@ -451318,6 +451334,160 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1441880959}
   m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!1 &1442464896
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1442464898}
+  - component: {fileID: 1442464897}
+  m_Layer: 0
+  m_Name: AnomalyAudioManager
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1442464897
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1442464896}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3be8df18b1189b4439cb220377358113, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: NightPatrol::NightPatrol.AnomalyAudioManager
+  player: {fileID: 0}
+  anomalySounds:
+  - anomalyName: Kettle
+    anomaly: {fileID: 65623072}
+    soundPosition: {fileID: 599850268}
+    audioClip: {fileID: 8300000, guid: d57046a07299cd548a07697e4a622e4c, type: 3}
+    triggerMode: 0
+    triggerDistance: 5
+    classroomAnomalyObject: {fileID: 0}
+    targetDoors: []
+    volume: 0.9
+    repeatSound: 1
+    repeatInterval: 1
+    maxSoundDistance: 6
+  - anomalyName: Whale
+    anomaly: {fileID: 995681360}
+    soundPosition: {fileID: 819530954}
+    audioClip: {fileID: 8300000, guid: 355a51fb3f7e6294e8a802194cd05757, type: 3}
+    triggerMode: 0
+    triggerDistance: 40
+    classroomAnomalyObject: {fileID: 0}
+    targetDoors: []
+    volume: 1
+    repeatSound: 1
+    repeatInterval: 1
+    maxSoundDistance: 40
+  - anomalyName: BoxingGlove
+    anomaly: {fileID: 1385182842}
+    soundPosition: {fileID: 531743946}
+    audioClip: {fileID: 8300000, guid: cff0d518e4ac23e42b6654d18aef173d, type: 3}
+    triggerMode: 0
+    triggerDistance: 2
+    classroomAnomalyObject: {fileID: 0}
+    targetDoors: []
+    volume: 0.7
+    repeatSound: 1
+    repeatInterval: 1
+    maxSoundDistance: 4
+  - anomalyName: VendingMachine
+    anomaly: {fileID: 1490541567}
+    soundPosition: {fileID: 1064868344}
+    audioClip: {fileID: 8300000, guid: 7a92abb06fe8a04449cd7a124f64bbf2, type: 3}
+    triggerMode: 0
+    triggerDistance: 5
+    classroomAnomalyObject: {fileID: 0}
+    targetDoors: []
+    volume: 0.6
+    repeatSound: 1
+    repeatInterval: 1
+    maxSoundDistance: 5
+  - anomalyName: MonitorGlitch1
+    anomaly: {fileID: 1400796611}
+    soundPosition: {fileID: 185499903}
+    audioClip: {fileID: 8300000, guid: 49c06e19392cfe64f8d0719499ea07a5, type: 3}
+    triggerMode: 0
+    triggerDistance: 3
+    classroomAnomalyObject: {fileID: 0}
+    targetDoors: []
+    volume: 0.5
+    repeatSound: 1
+    repeatInterval: 0
+    maxSoundDistance: 5
+  - anomalyName: FriedEgg
+    anomaly: {fileID: 1643187216}
+    soundPosition: {fileID: 1696591235}
+    audioClip: {fileID: 8300000, guid: 3a390f32ca6df4c47b39f0169a7b3ddf, type: 3}
+    triggerMode: 0
+    triggerDistance: 5
+    classroomAnomalyObject: {fileID: 0}
+    targetDoors: []
+    volume: 1
+    repeatSound: 1
+    repeatInterval: 1
+    maxSoundDistance: 4
+  - anomalyName: MonitorGlitch2
+    anomaly: {fileID: 209123495}
+    soundPosition: {fileID: 1489294089}
+    audioClip: {fileID: 8300000, guid: 49c06e19392cfe64f8d0719499ea07a5, type: 3}
+    triggerMode: 0
+    triggerDistance: 3
+    classroomAnomalyObject: {fileID: 0}
+    targetDoors: []
+    volume: 0.5
+    repeatSound: 1
+    repeatInterval: 0
+    maxSoundDistance: 5
+  - anomalyName: CryingChild
+    anomaly: {fileID: 1369611822}
+    soundPosition: {fileID: 1912290544}
+    audioClip: {fileID: 8300000, guid: f95f1108d2e76ff4fb66788c43121641, type: 3}
+    triggerMode: 0
+    triggerDistance: 5
+    classroomAnomalyObject: {fileID: 0}
+    targetDoors: []
+    volume: 0.6
+    repeatSound: 1
+    repeatInterval: 0
+    maxSoundDistance: 5
+  - anomalyName: Astronaut
+    anomaly: {fileID: 1574396806}
+    soundPosition: {fileID: 209019916}
+    audioClip: {fileID: 8300000, guid: add1d113cd321374fbadebd34097085a, type: 3}
+    triggerMode: 0
+    triggerDistance: 5
+    classroomAnomalyObject: {fileID: 0}
+    targetDoors: []
+    volume: 0.8
+    repeatSound: 1
+    repeatInterval: 0
+    maxSoundDistance: 5
+--- !u!4 &1442464898
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1442464896}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 9.60202, y: 0.03489, z: 22.65688}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1442897085
 GameObject:
   m_ObjectHideFlags: 0
@@ -535940,6 +536110,11 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1695903054}
   m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!4 &1696591235 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 1151388028547126963, guid: 9f73f7b5a5d39d84b93b9d00097d93a3, type: 3}
+  m_PrefabInstance: {fileID: 1347603754}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1 &1696776272
 GameObject:
   m_ObjectHideFlags: 0
@@ -688875,6 +689050,22 @@ PrefabInstance:
       value: 24
       objectReference: {fileID: 0}
     - target: {fileID: 1377034625345163328, guid: 63222f72b668bc5439f5e240af7c40a0, type: 3}
+      propertyPath: floor3MaxAnomalyCount
+      value: 8
+      objectReference: {fileID: 0}
+    - target: {fileID: 1377034625345163328, guid: 63222f72b668bc5439f5e240af7c40a0, type: 3}
+      propertyPath: floor3MinAnomalyCount
+      value: 4
+      objectReference: {fileID: 0}
+    - target: {fileID: 1377034625345163328, guid: 63222f72b668bc5439f5e240af7c40a0, type: 3}
+      propertyPath: floor4MaxAnomalyCount
+      value: 5
+      objectReference: {fileID: 0}
+    - target: {fileID: 1377034625345163328, guid: 63222f72b668bc5439f5e240af7c40a0, type: 3}
+      propertyPath: floor4MinAnomalyCount
+      value: 3
+      objectReference: {fileID: 0}
+    - target: {fileID: 1377034625345163328, guid: 63222f72b668bc5439f5e240af7c40a0, type: 3}
       propertyPath: whaleAnomalies.Array.size
       value: 1
       objectReference: {fileID: 0}
@@ -689210,3 +689401,4 @@ SceneRoots:
   - {fileID: 1033887428}
   - {fileID: 6685825615703267223}
   - {fileID: 268480583}
+  - {fileID: 1442464898}
