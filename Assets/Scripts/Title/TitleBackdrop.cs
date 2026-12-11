@@ -28,7 +28,7 @@ namespace NightPatrol.Title
         [SerializeField] private Material granite;
         [Tooltip("광장 바닥 (M_Gen_Pavers) — 젖은 바닥처럼 매끈하게 복사해 씀")]
         [SerializeField] private Material pavers;
-        [Tooltip("빗소리 (Assets/Audio/Ambience/rain_window_669486)")]
+        [Tooltip("빗소리 (Assets/Audio/Ambience/rain_window_616530, 스테레오)")]
         [SerializeField] private AudioClip rainSound;
         [SerializeField, Range(0f, 1f)] private float rainVolume = 0.55f;
 

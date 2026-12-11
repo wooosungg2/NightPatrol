@@ -526,7 +526,7 @@ MonoBehaviour:
   concrete: {fileID: 2100000, guid: b9904a5c537644d4db646f66714d77c8, type: 2}
   granite: {fileID: 2100000, guid: 078408ce2e00fd6479cc7e17bb39e877, type: 2}
   pavers: {fileID: 2100000, guid: 21cb2df8d3307144b9e27683d6add27d, type: 2}
-  rainSound: {fileID: 8300000, guid: a03b6766c6634709af1808db6715e909, type: 3}
+  rainSound: {fileID: 8300000, guid: b833d0896c0c4dc69b91ee88d6fc8eb2, type: 3}
   rainVolume: 0.55
   cameraPosition: {x: 40, y: 23, z: -58}
   lookAt: {x: 34, y: 10, z: 4}

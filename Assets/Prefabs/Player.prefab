@@ -800,7 +800,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: NightPatrol::NightPatrol.Audio.AmbienceSpots
   windowRain:
-    clip: {fileID: 8300000, guid: a03b6766c6634709af1808db6715e909, type: 3}
+    clip: {fileID: 8300000, guid: b833d0896c0c4dc69b91ee88d6fc8eb2, type: 3}
     volume: 0.5
     fullVolumeDistance: 1.5
     silentDistance: 12
