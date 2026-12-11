@@ -10,7 +10,7 @@ using UnityEngine.TestTools;
 
 namespace NightPatrol.Tests
 {
-    // 01_10: 사물 소리 SoundEmitter — 이름으로 내기, 같은 파일 연달아 안 냄, 높낮이 범위, 층 시작 중 조용, 저절로 울릴 순간, 3D 설정
+    // 01_10: 사물 소리 SoundEmitter — 이름으로 내기, 같은 파일 연달아 안 냄, 높낮이 범위, 층 시작 중 조용, 줄여 끄기, 3D 설정
     public class SoundEmitterTests
     {
         private readonly List<Object> created = new List<Object>();
@@ -136,26 +136,28 @@ namespace NightPatrol.Tests
             Assert.AreEqual(1, emitter.PlayCount, "층이 시작된 뒤에는 소리를 냄");
         }
 
+        // 엘리베이터 출발 소리를 도착할 때 줄여 끄는 데 쓴다 (ElevatorSounds)
         [UnityTest]
-        public IEnumerator Moment_PlaysOnlyTheCuesSetForIt()
+        public IEnumerator FadeOut_QuietsOnlyThatCue_AndRestoresItsVolume()
         {
             yield return null;
-            AudioClip descend = Clip("descend"), arrive = Clip("arrive"), open = Clip("open");
-            var emitter = Make(
-                new SoundEmitter.Cue { name = "하행", clips = new[] { descend }, pitchJitter = 0f, playOn = SoundEmitter.Moment.DescendStarted },
-                new SoundEmitter.Cue { name = "도착", clips = new[] { arrive }, pitchJitter = 0f, playOn = SoundEmitter.Moment.Arrived },
-                Cue("열림", 0f, open));
+            Track(new GameObject("Ear", typeof(AudioListener)));   // 없으면 Unity가 남기는 안내 로그가 맨 아래 로그 확인에 걸림
+            var hum = Track(AudioClip.Create("hum", 44100 * 3, 1, 44100, false));
+            var bell = Track(AudioClip.Create("bell", 44100 * 3, 1, 44100, false));
+            var emitter = Make(Cue("운행", 0f, hum), Cue("벨", 0f, bell));
+            emitter.Play("운행");
+            emitter.Play("벨");
+            var sources = emitter.GetComponents<AudioSource>();
+            bool bellPlays = sources[1].isPlaying;
 
-            emitter.PlayMoment(SoundEmitter.Moment.Arrived);
-            Assert.AreEqual(1, emitter.PlayCount);
-            Assert.AreSame(arrive, emitter.LastClip);
+            emitter.FadeOut("운행", 0.1f);
+            emitter.FadeOut("없는 이름", 0.1f);   // 조용히 넘어감
+            yield return new WaitForSeconds(0.3f);
 
-            emitter.PlayMoment(SoundEmitter.Moment.DescendStarted);
-            Assert.AreEqual(2, emitter.PlayCount);
-            Assert.AreSame(descend, emitter.LastClip);
-
-            emitter.PlayMoment(SoundEmitter.Moment.None);
-            Assert.AreEqual(2, emitter.PlayCount);
+            Assert.IsFalse(sources[0].isPlaying, "줄여서 꺼짐");
+            Assert.AreEqual(1f, sources[0].volume, 1e-4f, "다음에 낼 때를 위해 크기는 되돌려 둠");
+            Assert.AreEqual(bellPlays, sources[1].isPlaying, "다른 묶음은 그대로");
+            LogAssert.NoUnexpectedReceived();
         }
 
         // 12/04: HUD(화면 캔버스, 자리가 화면 좌표라 플레이어에서 수백 m)에 붙은 엘리베이터 소리가 3D라 안 들렸음 → Play 2D면 방향·거리 없이
@@ -170,18 +172,6 @@ namespace NightPatrol.Tests
             Assert.IsNotNull(source);
             Assert.AreEqual(0f, source.spatialBlend, "2D: 어디서나 같은 크기");
             Assert.AreEqual(1, emitter.PlayCount);
-        }
-
-        // 프리팹에는 순간이 숫자로 저장된다 (Player HUD의 엘리베이터 소리 1~5). 중간에 끼워 넣으면 다른 순간에 울리므로 뒤에만 덧붙일 것
-        [Test]
-        public void Moments_KeepTheirSavedNumbers()
-        {
-            Assert.AreEqual(0, (int)SoundEmitter.Moment.None);
-            Assert.AreEqual(1, (int)SoundEmitter.Moment.DescendStarted);
-            Assert.AreEqual(2, (int)SoundEmitter.Moment.Arrived);
-            Assert.AreEqual(3, (int)SoundEmitter.Moment.DoorsClosing);
-            Assert.AreEqual(4, (int)SoundEmitter.Moment.RideStarted);
-            Assert.AreEqual(5, (int)SoundEmitter.Moment.DoorsOpening);
         }
 
         [UnityTest]

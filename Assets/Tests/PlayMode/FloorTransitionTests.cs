@@ -135,35 +135,36 @@ namespace NightPatrol.Tests
             CollectionAssert.AreEqual(new[] { "Descend", "Arrived 4" }, events);
         }
 
-        // 01_10: 엘리베이터에 붙인 SoundEmitter의 "하행 시작"·"도착" 묶음이 연출에 맞춰 저절로 울림 (도착은 층 시작이 끝난 뒤라 조용하지 않음)
+        // Player 프리팹의 HUD처럼 SoundEmitter + ElevatorSounds. 붙는 순간부터 층 이동 연출의 순간을 듣는다
+        private static SoundEmitter AddElevatorSounds(GameObject go, params (string name, AudioClip clip)[] sounds)
+        {
+            var emitter = go.AddComponent<SoundEmitter>();
+            SetField(emitter, "cues", System.Array.ConvertAll(sounds,
+                s => new SoundEmitter.Cue { name = s.name, clips = new[] { s.clip }, pitchJitter = 0f }));
+            go.AddComponent<ElevatorSounds>();
+            return emitter;
+        }
+
+        // 문이 없으면 (검은 화면으로 이동) 출발 덜크덩 없이 도착 띵만. 도착은 층 시작이 끝난 뒤라 조용하지 않음
         [UnityTest]
-        public IEnumerator SoundEmitter_PlaysDescendAndArrivalCues()
+        public IEnumerator ElevatorSounds_WithoutDoors_OnlyTheArrivalChimes()
         {
             yield return null;
-            var descendClip = AudioClip.Create("descend", 441, 1, 44100, false);
-            var arriveClip = AudioClip.Create("arrive", 441, 1, 44100, false);
-            var elevator = New("Elevator");
-            elevator.SetActive(false);
-            var emitter = elevator.AddComponent<NightPatrol.Audio.SoundEmitter>();
-            SetField(emitter, "cues", new[]
-            {
-                new NightPatrol.Audio.SoundEmitter.Cue { name = "하행", clips = new[] { descendClip }, playOn = NightPatrol.Audio.SoundEmitter.Moment.DescendStarted },
-                new NightPatrol.Audio.SoundEmitter.Cue { name = "도착", clips = new[] { arriveClip }, playOn = NightPatrol.Audio.SoundEmitter.Moment.Arrived },
-            });
-            elevator.SetActive(true);   // OnEnable에서 FloorTransition을 찾아 구독
-
+            var clunk = AudioClip.Create("clunk", 441, 1, 44100, false);
+            var ding = AudioClip.Create("ding", 441, 1, 44100, false);
+            var emitter = AddElevatorSounds(New("Elevator"), (ElevatorSounds.RideCue, clunk), (ElevatorSounds.ArrivalCue, ding));
             try
             {
                 transition.Descend();
                 yield return WaitUntilIdle();
 
-                Assert.AreEqual(2, emitter.PlayCount);
-                Assert.AreSame(arriveClip, emitter.LastClip);
+                Assert.AreEqual(1, emitter.PlayCount);
+                Assert.AreSame(ding, emitter.LastClip);
             }
             finally
             {
-                Object.DestroyImmediate(descendClip);
-                Object.DestroyImmediate(arriveClip);
+                Object.DestroyImmediate(clunk);
+                Object.DestroyImmediate(ding);
             }
         }
 
@@ -292,12 +293,8 @@ namespace NightPatrol.Tests
             var holder = phoneObject.AddComponent<PhoneHolder>();
             var screen = phoneObject.AddComponent<PhoneScreen>();
             phoneObject.SetActive(true);
-            var emitter = transition.gameObject.AddComponent<SoundEmitter>();
             var chime = AudioClip.Create("chime", 4410, 1, 44100, false);
-            SetField(emitter, "cues", new[]
-            {
-                new SoundEmitter.Cue { name = FloorTransition.ArrivalCue, clips = new[] { chime }, pitchJitter = 0f, playOn = SoundEmitter.Moment.Arrived },
-            });
+            var emitter = AddElevatorSounds(transition.gameObject, (ElevatorSounds.ArrivalCue, chime));
             SetField(transition, "phonePauseSeconds", 0f);
             SetField(transition, "phoneLookSeconds", 0.2f);
             SetField(transition, "phoneAwaySeconds", 0.1f);
@@ -602,58 +599,20 @@ namespace NightPatrol.Tests
             }
         }
 
-        // 12/03 엘리베이터 소리: 하행 시작 순간에 건 소리가 도착보다 길면 도착할 때 줄여 끄고 도착 소리 (이 HUD의 SoundEmitter, 순간에 저절로).
-        // 12/04부터 프리팹의 "하행" 묶음은 출발 순간 (아래 테스트) — 하행 시작 순간도 그대로 줄여 끔
-        [UnityTest]
-        public IEnumerator ElevatorSounds_DescendFadesOut_WhenTheArrivalChimes()
-        {
-            var go = New("ElevatorSounds");
-            go.SetActive(false);
-            var emitter = go.AddComponent<SoundEmitter>();
-            var hum = AudioClip.Create("hum", 44100 * 3, 1, 44100, false);
-            var ding = AudioClip.Create("ding", 4410, 1, 44100, false);
-            SetField(emitter, "cues", new[]
-            {
-                new SoundEmitter.Cue { name = FloorTransition.DescendCue, clips = new[] { hum }, pitchJitter = 0f, playOn = SoundEmitter.Moment.DescendStarted },
-                new SoundEmitter.Cue { name = FloorTransition.ArrivalCue, clips = new[] { ding }, pitchJitter = 0f, playOn = SoundEmitter.Moment.Arrived },
-            });
-            go.SetActive(true);   // OnEnable: 층 이동 연출의 순간을 듣는다
-            yield return null;    // PatrolRun.Start → 5층
-            MakeDoors(0f);
-            transition.Descend();
-            for (int i = 0; i < 120 && !events.Contains("Arrived 4"); i++) yield return null;
-            CollectionAssert.Contains(events, "Arrived 4");
-            Assert.AreEqual(2, emitter.PlayCount, "하행 + 도착");
-            Assert.AreSame(ding, emitter.LastClip);
-            float until = Time.realtimeSinceStartup + SoundEmitter.ArrivalFadeSeconds + 0.5f;
-            while (Time.realtimeSinceStartup < until) yield return null;
-            var sources = go.GetComponents<AudioSource>();
-            Assert.IsFalse(sources[0].isPlaying, "하행 소리는 도착하면서 꺼짐");
-            Assert.AreEqual(1f, sources[0].volume, 1e-4f, "다음 하행을 위해 크기는 되돌려 둠");
-        }
-
         private static string NameOf(Object o) => o != null ? o.name : "-";
 
-        // 12/04 사용자 "문 닫힐 때 열릴 때 내려갈 때, 도착했을 땐 띵~, 내려갈 땐 덜크덩": Player HUD의 SoundEmitter가 순간에 맞춰 저절로
+        // 12/04 사용자 "문 닫힐 때 열릴 때 내려갈 때, 도착했을 땐 띵~, 내려갈 땐 덜크덩": Player HUD의 ElevatorSounds가 순간에 맞춰
         // 문 닫힘 → 다 닫히면 출발(덜크덩, 화면 덜컹과 같은 순간) → 도착(띵) → 문 열림. 출발 소리가 도착보다 길면 도착할 때 줄여 끔
         [UnityTest]
         public IEnumerator ElevatorSounds_DoorsClose_RideClunks_Chimes_DoorsOpen_InOrder()
         {
-            var go = New("ElevatorSounds");
-            go.SetActive(false);
-            var emitter = go.AddComponent<SoundEmitter>();
             var close = AudioClip.Create("close", 4410, 1, 44100, false);
             var clunk = AudioClip.Create("clunk", 44100 * 3, 1, 44100, false);
             var ding = AudioClip.Create("ding", 4410, 1, 44100, false);
             var open = AudioClip.Create("open", 4410, 1, 44100, false);
-            SetField(emitter, "cues", new[]
-            {
-                new SoundEmitter.Cue { name = FloorTransition.DoorCloseCue, clips = new[] { close }, pitchJitter = 0f, playOn = SoundEmitter.Moment.DoorsClosing },
-                new SoundEmitter.Cue { name = FloorTransition.DescendCue, clips = new[] { clunk }, pitchJitter = 0f, playOn = SoundEmitter.Moment.RideStarted },
-                new SoundEmitter.Cue { name = FloorTransition.ArrivalCue, clips = new[] { ding }, pitchJitter = 0f, playOn = SoundEmitter.Moment.Arrived },
-                new SoundEmitter.Cue { name = FloorTransition.DoorOpenCue, clips = new[] { open }, pitchJitter = 0f, playOn = SoundEmitter.Moment.DoorsOpening },
-            });
-            go.SetActive(true);   // OnEnable에서 먼저 구독 → 아래 기록 때 LastClip이 그 순간에 방금 낸 소리
+            // 먼저 구독 → 아래 기록 때 LastClip이 그 순간에 방금 낸 소리
+            var emitter = AddElevatorSounds(New("ElevatorSounds"), (ElevatorSounds.DoorCloseCue, close), (ElevatorSounds.RideCue, clunk),
+                (ElevatorSounds.ArrivalCue, ding), (ElevatorSounds.DoorOpenCue, open));
             var heard = new List<string>();
             transition.DoorsClosing += () => heard.Add("닫힘 " + NameOf(emitter.LastClip));
             transition.RideStarted += () => heard.Add("출발 " + NameOf(emitter.LastClip));
@@ -671,7 +630,7 @@ namespace NightPatrol.Tests
                 Assert.IsTrue(doors.IsOpen);
 
                 var sources = (AudioSource[])typeof(SoundEmitter).GetField("sources", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(emitter);
-                float until = Time.realtimeSinceStartup + SoundEmitter.ArrivalFadeSeconds + 0.5f;
+                float until = Time.realtimeSinceStartup + ElevatorSounds.ArrivalFadeSeconds + 0.5f;
                 while (Time.realtimeSinceStartup < until) yield return null;
                 Assert.IsFalse(sources[1].isPlaying, "3초짜리 출발 소리는 도착하면서 줄여 끔");
                 Assert.AreEqual(1f, sources[1].volume, 1e-4f, "다음 하행을 위해 크기는 되돌려 둠");

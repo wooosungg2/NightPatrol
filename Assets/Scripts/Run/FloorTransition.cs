@@ -168,15 +168,6 @@ namespace NightPatrol.Run
         /// <summary>졸다 깨는 연출 시작 (예: 숨 들이쉬는 소리)</summary>
         public event Action WakeStarted;
 
-        /// <summary>엘리베이터 도착 소리 묶음 이름 (이 오브젝트의 SoundEmitter, 도착 순간에 울림). 엔딩 마지막에도 같은 소리</summary>
-        public const string ArrivalCue = "도착";
-        /// <summary>엘리베이터 출발 소리 묶음 이름 (문이 다 닫혀 칸이 출발하는 순간에 덜크덩, 도착하면 줄여 끔)</summary>
-        public const string DescendCue = "하행";
-        /// <summary>엘리베이터 문 닫히는 소리 묶음 이름 (하행 연출에서 문이 닫히기 시작할 때)</summary>
-        public const string DoorCloseCue = "문 닫힘";
-        /// <summary>엘리베이터 문 열리는 소리 묶음 이름 (도착한 뒤 문이 열리기 시작할 때)</summary>
-        public const string DoorOpenCue = "문 열림";
-
         /// <summary>엔딩 휴대폰 연출 중인지 (테스트·진단용)</summary>
         public bool IsPhoneEnding { get; private set; }
 
@@ -357,7 +348,7 @@ namespace NightPatrol.Run
                 ShowPhoneFace(screen, secondClockMinutes, secondFloor);
             }
             yield return new WaitForSeconds(phoneLookSeconds);
-            if (!strollChimed) PlayCue(ArrivalCue);   // 자동 보행에서 이미 '띵'이 났으면 다시 울리지 않음
+            if (!strollChimed) Chime();   // 자동 보행에서 이미 '띵'이 났으면 다시 울리지 않음
             strollChimed = false;
             yield return new WaitForSeconds(chimeSeconds);
             IsPhoneEnding = false;
@@ -445,7 +436,7 @@ namespace NightPatrol.Run
                     if (!strollChimed && left <= lead)
                     {
                         // 계기: 걷는 중에 등 뒤 건물에서 엘리베이터 도착 소리, 그 순간 새벽이 한 번에 밤으로 (새소리도 뚝)
-                        PlayCue(ArrivalCue);
+                        Chime();
                         strollChimed = true;
                         StrollDarkness = 1f;
                         windows.Dusk(1f);
@@ -460,7 +451,7 @@ namespace NightPatrol.Run
                 }
                 if (!strollChimed)
                 {
-                    PlayCue(ArrivalCue);
+                    Chime();
                     strollChimed = true;
                     StrollDarkness = 1f;
                     windows.Dusk(1f);
@@ -605,11 +596,11 @@ namespace NightPatrol.Run
             if (strollFloor != null) Destroy(strollFloor);
         }
 
-        // 이 오브젝트(HUD)의 엘리베이터 소리 묶음을 낸다. 없으면 조용히 넘어감
-        private void PlayCue(string cue)
+        // 엔딩의 엘리베이터 도착 소리(띵) — 층 이동 때와 같은 소리 (이 오브젝트의 ElevatorSounds). 없으면 조용히 넘어감
+        private void Chime()
         {
-            var emitter = GetComponent<SoundEmitter>();
-            if (emitter != null && emitter.Has(cue)) emitter.Play(cue);
+            var sounds = GetComponent<ElevatorSounds>();
+            if (sounds != null) sounds.Chime();
         }
 
         private IEnumerator DescendRoutine()

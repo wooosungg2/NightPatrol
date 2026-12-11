@@ -7,8 +7,9 @@ using UnityEngine;
 namespace NightPatrol.Audio
 {
     /// <summary>
-    /// 사물에서 나는 소리 (3D: 붙인 위치에서 방향·거리에 따라 들림). 문·창문·모니터·엘리베이터·이상현상 어디에나 붙인다.
-    /// 이름 붙인 소리 묶음을 코드에서 Play("열림")으로 낸다. 언제 낼지는 그 사물 코드가 정한다.
+    /// 사물에서 나는 소리 (3D: 붙인 위치에서 방향·거리에 따라 들림). 문·창문·모니터·휴대폰 어디에나 붙인다.
+    /// 이름 붙인 소리 묶음을 코드에서 Play("열림")으로 부르는 즉시 낸다. 언제 낼지는 그 사물 코드가 정한다
+    /// (엘리베이터는 ElevatorSounds, 이상현상 소리는 AnomalyAudioManager).
     /// 층이 시작되는 동안(사물 초기화·점검 항목 만들기)과 씬을 막 불러온 순간에는 내지 않는다 — 층마다 모든 문이 한꺼번에 울리지 않게.
     /// 파일이 비어 있는 묶음은 조용하다. 전체 소리 크기와 일시정지는 ESC 메뉴를 따른다 (AudioListener).
     /// 화면 캔버스(HUD) 아래에 붙일 때는 Play 2D를 켠다 (그 자리는 화면 좌표라 3D면 안 들림 — 12/04 엘리베이터 소리).
@@ -16,25 +17,6 @@ namespace NightPatrol.Audio
     [DisallowMultipleComponent]
     public sealed class SoundEmitter : MonoBehaviour
     {
-        /// <summary>
-        /// 코드 없이 저절로 울릴 시스템 연출 순간 (층 이동 연출, FloorTransition). 한 번 내려갈 때 순서:
-        /// 하행 시작 → 문 닫히기 시작 → (다 닫히면) 출발 → 도착 → 문 열리기 시작. 프리팹에 숫자로 저장되므로 뒤에만 덧붙인다
-        /// </summary>
-        public enum Moment
-        {
-            None,
-            /// <summary>하행 연출 시작 (E 길게, 문이 닫히기 시작하기 바로 전)</summary>
-            DescendStarted,
-            /// <summary>하행 성공으로 도착, "N층"을 띄우기 직전 (띵)</summary>
-            Arrived,
-            /// <summary>엘리베이터 문이 닫히기 시작 (하행 연출만. 퇴근 때 멀리서 닫히는 문은 조용함)</summary>
-            DoorsClosing,
-            /// <summary>문이 다 닫힌 뒤 칸이 출발 (덜크덩)</summary>
-            RideStarted,
-            /// <summary>도착한 뒤 문이 열리기 시작</summary>
-            DoorsOpening,
-        }
-
         [Serializable]
         public sealed class Cue
         {
@@ -46,11 +28,9 @@ namespace NightPatrol.Audio
             [Range(0f, 1f)] public float volume = 1f;
             [Tooltip("높낮이를 이만큼 무작위로 (0.05 = ±5%, 반복이 덜 거슬리게). 0이면 늘 원래 높이 (띵처럼 늘 같아야 하는 소리)")]
             [Range(0f, 0.3f)] public float pitchJitter = 0.05f;
-            [Tooltip("코드 없이 저절로 울릴 순간 (엘리베이터: 하행 시작·문 닫힘·출발·도착·문 열림). None이면 Play로만")]
-            public Moment playOn = Moment.None;
         }
 
-        [Tooltip("소리 묶음 (이름·파일·음량·높낮이·저절로 울릴 순간)")]
+        [Tooltip("소리 묶음 (이름·파일·음량·높낮이)")]
         [SerializeField] private Cue[] cues = new Cue[0];
         [Tooltip("이 거리(m) 안에서는 원래 크기")]
         [SerializeField, Min(0.1f)] private float fullVolumeDistance = 1f;
@@ -62,7 +42,6 @@ namespace NightPatrol.Audio
         private readonly HashSet<string> warnedNames = new HashSet<string>();
         private AudioSource[] sources = new AudioSource[0];   // 묶음마다 하나 (높낮이가 서로 섞이지 않게)
         private int[] lastPicked = new int[0];
-        private FloorTransition transition;
 
         /// <summary>
         /// 지금은 소리를 내지 않는 때인지: 층을 시작하는 중(PatrolRun.IsStartingFloor)이거나 씬을 막 불러온 순간.
@@ -112,51 +91,16 @@ namespace NightPatrol.Audio
             sources[index].Stop();
         }
 
-        private void OnEnable()
+        /// <summary>
+        /// 이 이름의 소리 묶음을 seconds 동안 줄여 끈다 (뚝 끊기면 어색한 긴 소리 — 예: 도착할 때 엘리베이터 운행음).
+        /// 크기는 되돌려 두므로 다음 Play는 원래 크기로 난다. 없는 이름이거나 나고 있지 않으면 조용히 넘어간다
+        /// </summary>
+        public void FadeOut(string cueName, float seconds)
         {
-            if (!HasMoments()) return;
-            if (transition == null) transition = UnityEngine.Object.FindAnyObjectByType<FloorTransition>();
-            if (transition == null) return;
-            transition.DescendStarted += OnDescendStarted;
-            transition.DoorsClosing += OnDoorsClosing;
-            transition.RideStarted += OnRideStarted;
-            transition.Arrived += OnArrived;
-            transition.DoorsOpening += OnDoorsOpening;
-        }
-
-        private void OnDisable()
-        {
-            if (transition == null) return;
-            transition.DescendStarted -= OnDescendStarted;
-            transition.DoorsClosing -= OnDoorsClosing;
-            transition.RideStarted -= OnRideStarted;
-            transition.Arrived -= OnArrived;
-            transition.DoorsOpening -= OnDoorsOpening;
-        }
-
-        /// <summary>도착할 때 하행 소리(운행음이 도착보다 길 때)를 줄여 끄는 시간(초)</summary>
-        public const float ArrivalFadeSeconds = 0.35f;
-
-        private void OnDescendStarted() => PlayMoment(Moment.DescendStarted);
-        private void OnDoorsClosing() => PlayMoment(Moment.DoorsClosing);
-        private void OnRideStarted() => PlayMoment(Moment.RideStarted);
-        private void OnDoorsOpening() => PlayMoment(Moment.DoorsOpening);
-
-        // 도착: 아직 나는 하행·출발 소리는 줄여 끄고(파일이 운행보다 길어도 띵과 겹치지 않게) 도착 소리
-        private void OnArrived(int floor)
-        {
-            FadeOutMoment(Moment.DescendStarted, ArrivalFadeSeconds);
-            FadeOutMoment(Moment.RideStarted, ArrivalFadeSeconds);
-            PlayMoment(Moment.Arrived);
-        }
-
-        /// <summary>이 순간에 울리게 한 묶음 중 지금 나는 소리를 seconds 동안 줄여 끈다</summary>
-        internal void FadeOutMoment(Moment moment, float seconds)
-        {
-            if (cues == null || !isActiveAndEnabled) return;
-            for (int i = 0; i < cues.Length && i < sources.Length; i++)
-                if (cues[i] != null && cues[i].playOn == moment && sources[i] != null && sources[i].isPlaying)
-                    StartCoroutine(FadeOut(sources[i], seconds));
+            int index = IndexOf(cueName);
+            if (!isActiveAndEnabled || index < 0 || index >= sources.Length) return;
+            var source = sources[index];
+            if (source != null && source.isPlaying) StartCoroutine(FadeOut(source, seconds));
         }
 
         private static IEnumerator FadeOut(AudioSource source, float seconds)
@@ -170,22 +114,6 @@ namespace NightPatrol.Audio
             if (source == null) yield break;
             source.Stop();
             source.volume = start;
-        }
-
-        /// <summary>이 순간에 울리게 한 묶음을 모두 낸다</summary>
-        internal void PlayMoment(Moment moment)
-        {
-            if (moment == Moment.None || cues == null) return;
-            for (int i = 0; i < cues.Length; i++)
-                if (cues[i] != null && cues[i].playOn == moment) PlayCue(i);
-        }
-
-        private bool HasMoments()
-        {
-            if (cues == null) return false;
-            foreach (var cue in cues)
-                if (cue != null && cue.playOn != Moment.None) return true;
-            return false;
         }
 
         private int IndexOf(string cueName)
