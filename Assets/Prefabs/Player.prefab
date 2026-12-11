@@ -736,8 +736,8 @@ MonoBehaviour:
   - {fileID: 8300000, guid: bffee44ec23373947a79d9977a20b487, type: 3}
   - {fileID: 8300000, guid: 2a1baa19ef117974ebd17ae99dae1924, type: 3}
   stepDistance: 0.9
-  footstepVolume: 0.5
-  runFootstepVolume: 0.8
+  footstepVolume: 0.25
+  runFootstepVolume: 0.4
   footstepPitchJitter: 0.06
   interact: {fileID: 0}
   journalRaise: {fileID: 0}
