@@ -736,8 +736,8 @@ MonoBehaviour:
   - {fileID: 8300000, guid: bffee44ec23373947a79d9977a20b487, type: 3}
   - {fileID: 8300000, guid: 2a1baa19ef117974ebd17ae99dae1924, type: 3}
   stepDistance: 0.9
-  footstepVolume: 0.5
-  runFootstepVolume: 0.8
+  footstepVolume: 0.25
+  runFootstepVolume: 0.4
   footstepPitchJitter: 0.06
   interact: {fileID: 0}
   journalRaise: {fileID: 0}
@@ -800,7 +800,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: NightPatrol::NightPatrol.Audio.AmbienceSpots
   windowRain:
-    clip: {fileID: 8300000, guid: a03b6766c6634709af1808db6715e909, type: 3}
+    clip: {fileID: 8300000, guid: b833d0896c0c4dc69b91ee88d6fc8eb2, type: 3}
     volume: 0.5
     fullVolumeDistance: 1.5
     silentDistance: 12
@@ -1547,6 +1547,7 @@ GameObject:
   - component: {fileID: 7814258073009374606}
   - component: {fileID: 168504351861157368}
   - component: {fileID: 7695912086523311996}
+  - component: {fileID: 3178542113511158433}
   m_Layer: 5
   m_Name: HUD
   m_TagString: Untagged
@@ -1734,28 +1735,36 @@ MonoBehaviour:
     - {fileID: 8300000, guid: 38e2ec253dc8418c963f32e84c5fd9b7, type: 3}
     volume: 0.5
     pitchJitter: 0.03
-    playOn: 3
   - name: "\uD558\uD589"
     clips:
     - {fileID: 8300000, guid: 4dfdf010aae7436fae267406c81678df, type: 3}
     volume: 0.7
     pitchJitter: 0.02
-    playOn: 4
   - name: "\uB3C4\uCC29"
     clips:
     - {fileID: 8300000, guid: 7777c1bb418921b41b2a9e64e9d11000, type: 3}
     volume: 0.9
     pitchJitter: 0
-    playOn: 2
   - name: "\uBB38 \uC5F4\uB9BC"
     clips:
     - {fileID: 8300000, guid: f79941df2435492f8cb6734abbbb0057, type: 3}
     volume: 0.75
     pitchJitter: 0.03
-    playOn: 5
   fullVolumeDistance: 2
   silentDistance: 25
   play2D: 1
+--- !u!114 &3178542113511158433
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5613635196623789360}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 325d8352e78c4dbfafbaa3fd816dcd56, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: NightPatrol::NightPatrol.Audio.ElevatorSounds
 --- !u!1 &5973051484366748110
 GameObject:
   m_ObjectHideFlags: 0
@@ -2319,38 +2328,31 @@ MonoBehaviour:
     clips: []
     volume: 1
     pitchJitter: 0
-    playOn: 0
   - name: "\uBCA8"
     clips: []
     volume: 1
     pitchJitter: 0
-    playOn: 0
   - name: "\uC5F0\uACB0\uC74C"
     clips: []
     volume: 1
     pitchJitter: 0
-    playOn: 0
   - name: "\uBC1B\uAE30"
     clips: []
     volume: 1
     pitchJitter: 0
-    playOn: 0
   - name: "\uB04A\uAE30"
     clips: []
     volume: 1
     pitchJitter: 0
-    playOn: 0
   - name: "\uC7A1\uC74C"
     clips: []
     volume: 1
     pitchJitter: 0
-    playOn: 0
   - name: "\uC154\uD130"
     clips:
     - {fileID: 8300000, guid: 5a6ab31abc45f9f4eafc47c1620f83d6, type: 3}
     volume: 1
     pitchJitter: 0
-    playOn: 0
   fullVolumeDistance: 1
   silentDistance: 20
   play2D: 0

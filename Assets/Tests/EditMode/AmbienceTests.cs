@@ -68,51 +68,50 @@ namespace NightPatrol.Tests
         [Test]
         public void MatchGain_BringsEveryCandidateToTheSameLevel_WithoutClipping()
         {
-            Assert.AreEqual(10f, AmbienceAudition.MatchGain(0.01f, 0.05f), 1e-3f, "조용한 파일은 키움");
-            Assert.AreEqual(0.5f, AmbienceAudition.MatchGain(0.2f, 0.9f), 1e-3f, "큰 파일은 줄임");
+            Assert.AreEqual(4f, AmbienceAudition.MatchGain(0.01f, 0.05f), 1e-3f, "조용한 파일은 키움");
+            Assert.AreEqual(0.2f, AmbienceAudition.MatchGain(0.2f, 0.9f), 1e-3f, "큰 파일은 줄임");
             Assert.AreEqual(0.98f / 0.5f, AmbienceAudition.MatchGain(0.01f, 0.5f), 1e-3f, "가장 큰 순간이 0.98을 넘지 않게");
             Assert.AreEqual(1f, AmbienceAudition.MatchGain(0f, 0f), "소리가 없으면 그대로");
         }
 
         [Test]
-        public void Db_And_ToMono()
+        public void Db_OfFullScale_ATenth_AndSilence()
         {
             Assert.AreEqual(0f, AmbienceAudition.Db(1f), 1e-4f);
             Assert.AreEqual(-20f, AmbienceAudition.Db(0.1f), 1e-3f);
             Assert.AreEqual(-120f, AmbienceAudition.Db(0f));
-
-            var mono = new float[2];
-            AmbienceAudition.ToMono(new[] { 1f, -1f, 0.5f, 0.3f }, 2, 2, mono);
-            Assert.AreEqual(0f, mono[0], 1e-5f);
-            Assert.AreEqual(0.4f, mono[1], 1e-5f);
         }
 
         [Test]
-        public void Matched_MakesAOneChannelCopyAtTheCommonLevel_AndReportsTheOriginalLevel()
+        public void Matched_KeepsLeftAndRight_AtTheCommonLevel_AndReportsTheOriginalLevel()
         {
-            const int frames = 1000;
+            const int frames = 50000;   // 읽는 조각(48000)보다 길게
             var stereo = AudioClip.Create("stereo", frames, 2, 44100, false);
             var data = new float[frames * 2];
-            for (int i = 0; i < frames; i++) { data[i * 2] = 0.01f; data[i * 2 + 1] = 0.03f; }   // 한 채널로 0.02
+            for (int i = 0; i < frames; i++) { data[i * 2] = 0.01f; data[i * 2 + 1] = -0.03f; }   // 한 채널로 합치면 서로 지워지는 좌우
             stereo.SetData(data, 0);
-            AudioClip mono = null;
+            AudioClip matched = null;
             try
             {
-                mono = AmbienceAudition.Matched(stereo, out float originalDb);
+                matched = AmbienceAudition.Matched(stereo, out float originalDb);
 
-                Assert.AreEqual(1, mono.channels);
-                Assert.AreEqual(frames, mono.samples);
-                Assert.AreEqual(44100, mono.frequency);
-                Assert.AreEqual(AmbienceAudition.Db(0.02f), originalDb, 0.01f);
-                var result = new float[frames];
-                mono.GetData(result, 0);
-                Assert.AreEqual(AmbienceAudition.MatchRms, result[0], 1e-4f, "0.02 → 0.1 (-20 dB)");
-                Assert.AreEqual(AmbienceAudition.MatchRms, result[frames - 1], 1e-4f);
+                Assert.AreEqual(2, matched.channels);
+                Assert.AreEqual(frames, matched.samples);
+                Assert.AreEqual(44100, matched.frequency);
+                float rms = Mathf.Sqrt((0.01f * 0.01f + 0.03f * 0.03f) / 2f), gain = AmbienceAudition.MatchRms / rms;
+                Assert.AreEqual(AmbienceAudition.Db(rms), originalDb, 0.01f);
+                var result = new float[frames * 2];
+                matched.GetData(result, 0);
+                foreach (int frame in new[] { 0, frames - 1 })
+                {
+                    Assert.AreEqual(0.01f * gain, result[frame * 2], 1e-4f, "왼쪽");
+                    Assert.AreEqual(-0.03f * gain, result[frame * 2 + 1], 1e-4f, "오른쪽");
+                }
             }
             finally
             {
                 Object.DestroyImmediate(stereo);
-                if (mono != null) Object.DestroyImmediate(mono);
+                if (matched != null) Object.DestroyImmediate(matched);
             }
         }
 

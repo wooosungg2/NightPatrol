@@ -134,31 +134,24 @@ namespace NightPatrol.Tests
             Assert.IsEmpty(problems, "전화 배치: " + string.Join(" / ", problems));
         }
 
-        // 12/04 엘리베이터 소리: 층 이동 연출(FloorTransition) 옆 SoundEmitter에 네 묶음이 각자의 순간으로 — 문 닫힘 → 출발(덜크덩) → 도착(띵) → 문 열림.
-        // 파일은 바꿔 넣어도 되지만 칸이 비거나 순간이 바뀌면 그때 조용해진다
+        // 엘리베이터 소리: 층 이동 연출(FloorTransition) 옆에 ElevatorSounds와, 이름이 맞는 네 묶음(문 닫힘·하행·도착·문 열림)이 든 SoundEmitter.
+        // 파일은 바꿔 넣어도 되지만 칸이 비거나 이름이 바뀌면 그때 조용해진다
         [Test]
-        public void ElevatorSounds_SitNextToTheTransition_EachOnItsMoment()
+        public void ElevatorSounds_SitNextToTheTransition_WithTheirFourCues()
         {
             var transition = prefab.GetComponentInChildren<FloorTransition>(true);
             Assert.IsNotNull(transition, "FloorTransition 없음");
+            Assert.IsNotNull(transition.GetComponent<ElevatorSounds>(), "FloorTransition 옆에 ElevatorSounds가 없음 (엘리베이터 소리가 안 남)");
             var emitter = transition.GetComponent<SoundEmitter>();
             Assert.IsNotNull(emitter, "FloorTransition 옆에 SoundEmitter가 없음 (엘리베이터 소리가 안 남)");
             var cues = (SoundEmitter.Cue[])typeof(SoundEmitter)
                 .GetField("cues", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(emitter);
 
-            var expected = new (string name, SoundEmitter.Moment moment)[]
-            {
-                (FloorTransition.DoorCloseCue, SoundEmitter.Moment.DoorsClosing),
-                (FloorTransition.DescendCue, SoundEmitter.Moment.RideStarted),
-                (FloorTransition.ArrivalCue, SoundEmitter.Moment.Arrived),
-                (FloorTransition.DoorOpenCue, SoundEmitter.Moment.DoorsOpening),
-            };
             var problems = new List<string>();
-            foreach (var (name, moment) in expected)
+            foreach (var name in new[] { ElevatorSounds.DoorCloseCue, ElevatorSounds.RideCue, ElevatorSounds.ArrivalCue, ElevatorSounds.DoorOpenCue })
             {
                 var cue = Array.Find(cues ?? new SoundEmitter.Cue[0], c => c != null && c.name == name);
                 if (cue == null) { problems.Add($"'{name}' 묶음 없음"); continue; }
-                if (cue.playOn != moment) problems.Add($"'{name}'이 {cue.playOn} 순간 (기대 {moment})");
                 if (cue.clips == null || cue.clips.Length == 0 || Array.Exists(cue.clips, clip => clip == null)) problems.Add($"'{name}' 파일 칸이 비어 있음");
                 if (cue.volume <= 0f) problems.Add($"'{name}' 음량 0");
             }

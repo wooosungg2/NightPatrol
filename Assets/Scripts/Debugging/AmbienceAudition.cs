@@ -16,7 +16,7 @@ namespace NightPatrol.Debugging
     /// <summary>
     /// 배경음 후보 듣기 (에디터 Play만): 프로젝트 폴더의 .ai/sounds/배경음-후보/ 파일을 게임 안 소리 지점(AmbienceSpots)에 바로 넣어 본다.
     /// F1 패널이 켜진 동안: F11 켜기 → 다음 종류, F12 고른 종류의 다음 후보 (마지막 다음은 끔), ] 크게 · [ 작게.
-    /// 종류는 파일 이름 앞부분으로 나눈다 (창문비-, 유리지붕비-, 에어컨-). 후보마다 녹음 크기가 달라서 한 채널로 합치고 크기를 -20 dB에 맞춰 튼다.
+    /// 종류는 파일 이름 앞부분으로 나눈다 (창문비-, 유리지붕비-, 에어컨-). 후보마다 녹음 크기가 달라서 크기를 똑같이 맞춰 튼다 (좌우는 그대로).
     /// 게임 파일·씬은 바꾸지 않고, Play를 멈추면 끝난다.
     /// </summary>
     public sealed class AmbienceAudition : MonoBehaviour
@@ -58,8 +58,11 @@ namespace NightPatrol.Debugging
             return current + 1 < count ? current + 1 : -1;
         }
 
-        /// <summary>후보마다 크기를 이 RMS(-20 dBFS)에 맞춰 튼다 — 녹음 크기가 달라서 큰 쪽이 더 좋게 들리지 않게</summary>
-        public const float MatchRms = 0.1f;
+        /// <summary>
+        /// 후보마다 크기를 이 RMS(-28 dBFS)에 맞춰 튼다 — 녹음 크기가 달라서 큰 쪽이 더 좋게 들리지 않게.
+        /// 고른 파일도 이 크기로 만들어 넣으면 여기서 ] [ 로 맞춘 크기를 그대로 쓸 수 있다
+        /// </summary>
+        public const float MatchRms = 0.04f;
         /// <summary>맞춘 뒤 가장 큰 순간이 넘지 않을 값</summary>
         public const float MatchCeiling = 0.98f;
 
@@ -75,62 +78,46 @@ namespace NightPatrol.Debugging
         /// <summary>선형 크기 → dBFS (0이면 -120)</summary>
         public static float Db(float linear) => linear > 1e-6f ? 20f * Mathf.Log10(linear) : -120f;
 
-        /// <summary>섞인 채널(interleaved)의 앞 frames개를 한 채널로 (평균)</summary>
-        public static void ToMono(float[] interleaved, int channels, int frames, float[] mono)
-        {
-            channels = Mathf.Max(1, channels);
-            for (int i = 0; i < frames; i++)
-            {
-                float sum = 0f;
-                for (int c = 0; c < channels; c++) sum += interleaved[i * channels + c];
-                mono[i] = sum / channels;
-            }
-        }
-
         /// <summary>
-        /// 한 채널로 합치고 크기를 MatchRms에 맞춘 새 파일 (원래 파일은 그대로 — 버리는 것은 부른 쪽).
-        /// 위치에 따라 들리는 소리라 한 채널이 맞고(게임에서는 Force To Mono), 후보끼리 크기가 같아야 비교가 된다.
-        /// originalDb = 원래 RMS (dBFS)
+        /// 좌우는 그대로 두고 크기만 MatchRms에 맞춘 새 파일 (원래 파일은 그대로 — 버리는 것은 부른 쪽). originalDb = 원래 RMS (dBFS).
+        /// 비를 한 채널로 합치면 어떤 녹음이든 잡음처럼 들려서 합치지 않는다 (12/10). 3D 소리도 좌우가 AmbienceSpots의 Spread만큼 벌어진다
         /// </summary>
         internal static AudioClip Matched(AudioClip clip, out float originalDb)
         {
             const int Chunk = 48000;
-            int frames = clip.samples, channels = Mathf.Max(1, clip.channels);
-            var mono = AudioClip.Create(clip.name, Mathf.Max(1, frames), 1, clip.frequency, false);
-            var buffer = new float[Chunk * channels];
-            var part = new float[Chunk];
+            int frames = clip.samples, channels = clip.channels;
+            var part = new float[Chunk * channels];
             double sum = 0;
             float peak = 0f;
             for (int offset = 0; offset < frames; offset += Chunk)
             {
-                int n = Mathf.Min(Chunk, frames - offset);
-                if (n < Chunk) { buffer = new float[n * channels]; part = new float[n]; }
-                clip.GetData(buffer, offset);
-                ToMono(buffer, channels, n, part);
-                for (int i = 0; i < n; i++)
+                foreach (float v in Read(clip, offset, Chunk, ref part))
                 {
-                    float v = part[i];
                     sum += v * v;
-                    if (Mathf.Abs(v) > peak) peak = Mathf.Abs(v);
+                    peak = Mathf.Max(peak, Mathf.Abs(v));
                 }
-                mono.SetData(part, offset);
             }
-            float rms = frames > 0 ? (float)Math.Sqrt(sum / frames) : 0f;
+            float rms = frames > 0 ? (float)Math.Sqrt(sum / ((double)frames * channels)) : 0f;
             originalDb = Db(rms);
+
             float gain = MatchGain(rms, peak);
-            if (Mathf.Abs(gain - 1f) > 0.01f)
+            var matched = AudioClip.Create(clip.name, Mathf.Max(1, frames), channels, clip.frequency, false);
+            for (int offset = 0; offset < frames; offset += Chunk)
             {
-                part = new float[Chunk];
-                for (int offset = 0; offset < frames; offset += Chunk)
-                {
-                    int n = Mathf.Min(Chunk, frames - offset);
-                    if (n < part.Length) part = new float[n];
-                    mono.GetData(part, offset);
-                    for (int i = 0; i < n; i++) part[i] *= gain;
-                    mono.SetData(part, offset);
-                }
+                Read(clip, offset, Chunk, ref part);
+                for (int i = 0; i < part.Length; i++) part[i] *= gain;
+                matched.SetData(part, offset);
             }
-            return mono;
+            return matched;
+        }
+
+        // offset부터 최대 count만큼 (마지막 조각은 남은 만큼만 — GetData는 넘치면 처음으로 돌아가 읽는다)
+        private static float[] Read(AudioClip clip, int offset, int count, ref float[] part)
+        {
+            int length = Mathf.Min(count, clip.samples - offset) * clip.channels;
+            if (part.Length != length) part = new float[length];
+            clip.GetData(part, offset);
+            return part;
         }
 
 #if UNITY_EDITOR
@@ -165,11 +152,11 @@ namespace NightPatrol.Debugging
         /// <summary>F1 "배경음 후보" 구역</summary>
         internal string Text()
         {
-            var text = new StringBuilder("F11 다음 종류 · F12 다음 후보 · ] 크게 · [ 작게 (Play를 멈추면 끝)\n후보마다 크기를 같게 맞춰서 틉니다 (-20 dB)");
+            var text = new StringBuilder("F11 다음 종류 · F12 다음 후보 · ] 크게 · [ 작게 (Play를 멈추면 끝)\n후보마다 크기를 같게 맞춰서 틉니다");
             for (int k = 0; k < Prefixes.Length; k++)
             {
                 var kind = (AmbienceSpots.Kind)k;
-                string pick = files[k].Count == 0 ? "후보 없음"
+                string pick = files[k].Count == 0 ? "후보 없음 (게임 소리 그대로)"
                     : picked[k] < 0 ? "끔"
                     : $"{picked[k] + 1}/{files[k].Count} {Path.GetFileNameWithoutExtension(files[k][picked[k]])}";
                 if (loading[k]) pick += " (불러오는 중)";
@@ -213,7 +200,7 @@ namespace NightPatrol.Debugging
             for (int k = 0; k < n; k++)
             {
                 picked[k] = Next(-1, files[k].Count);   // 처음엔 종류마다 1번
-                StartCoroutine(Load(k));
+                if (picked[k] >= 0) StartCoroutine(Load(k));   // 후보가 없는 종류는 게임에 든 소리 그대로
             }
             Debug.Log($"[Dev] 배경음 후보 듣기 — 창문 비 {files[0].Count}개, 유리지붕 비 {files[1].Count}개, 에어컨 {files[2].Count}개", this);
         }
@@ -226,6 +213,7 @@ namespace NightPatrol.Debugging
 
         private void PickNext()
         {
+            if (files[selected].Count == 0) return;
             picked[selected] = Next(picked[selected], files[selected].Count);
             StartCoroutine(Load(selected));
         }
@@ -286,7 +274,7 @@ namespace NightPatrol.Debugging
             matched.name = Path.GetFileNameWithoutExtension(source);
             levels[k] = db;
             Swap(k, matched);
-            Debug.Log($"[Dev] 배경음 후보: {KindNames[k]} ← {matched.name} ({matched.length:0}초, 원래 {db:0} dB → -20 dB)", this);
+            Debug.Log($"[Dev] 배경음 후보: {KindNames[k]} ← {matched.name} ({matched.length:0}초, 원래 {db:0} dB → {Db(MatchRms):0} dB)", this);
         }
 
         private void Swap(int k, AudioClip clip)
