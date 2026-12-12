@@ -46,6 +46,10 @@ namespace NightPatrol.Exterior
         private GameObject upperSlab, roofEdge;
         private (GameObject southWindow, GameObject emergencyDoor) southHall;
         private PatrolRun run;
+        // 창이 없는 옆벽 (홀 남쪽·북쪽 창 앞 오목한 자리의 양옆 벽, 12/12 사용자: 실제로는 창 없는 평평한 벽돌 벽). 월드 XZ
+        private readonly List<Rect> blankZones = new List<Rect>();
+        // 홀 창 선 (월드 z)과 바깥 방향 (남쪽 -1, 북쪽 +1): 이 선 밖으로 튀어나온 두꺼운 칸막이 벽(Corridor_Wall_6 등)을 벽돌 덩어리로 감쌈
+        private readonly List<(Rect zone, float line, int outward)> hallLines = new List<(Rect, float, int)>();
         private Transform root;
         private bool built;
 
@@ -118,7 +122,80 @@ namespace NightPatrol.Exterior
                 return;
             }
             Runs = FacadeKit.OutlineRuns(slabs, 0.5f, 3, MinRunLength);
+            FindBlankZones();
             Build(floorY, stairWindows);
+        }
+
+        private void FindBlankZones()
+        {
+            blankZones.Clear();
+            hallLines.Clear();
+            var generator = root.GetComponent<FloorGenerator>();
+            var layout = generator != null ? FloorLayoutData.GetLayout(generator.floorNumber) : null;
+            if (layout == null) return;
+            float backS = 0f, backN = 0f;
+            foreach (var row in layout.rows)
+            {
+                if (row.side == RowSide.MainSouth) backS = Mathf.Max(backS, row.depth);
+                if (row.side == RowSide.MainNorth) backN = Mathf.Max(backN, row.depth);
+            }
+            void Zone(float x0, float x1, float z0, float z1)
+            {
+                Vector3 a = root.TransformPoint(new Vector3(x0, 0f, z0)), b = root.TransformPoint(new Vector3(x1, 0f, z1));
+                blankZones.Add(Rect.MinMaxRect(Mathf.Min(a.x, b.x), Mathf.Min(a.z, b.z), Mathf.Max(a.x, b.x), Mathf.Max(a.z, b.z)));
+            }
+            var hs = layout.hallSouth;
+            if (hs.width > 0.5f)
+            {
+                Zone(hs.xMin - 1.5f, hs.xMax + 1.5f, -backS - 1f, hs.yMin + 0.3f);
+                hallLines.Add((blankZones[blankZones.Count - 1], root.TransformPoint(new Vector3(0f, 0f, hs.yMin)).z, -1));
+            }
+            var hn = layout.hallNorth;
+            if (hn.width > 0.5f)
+            {
+                Zone(hn.xMin - 1.5f, hn.xMax + 1.5f, hn.yMax - 0.3f, hn.yMin + backN + 1f);
+                hallLines.Add((blankZones[blankZones.Count - 1], root.TransformPoint(new Vector3(0f, 0f, hn.yMax)).z, +1));
+            }
+        }
+
+        /// <summary>
+        /// 홀 창 선 밖으로 튀어나온 두꺼운 칸막이 벽 (예: 홀과 여자화장실 사이 Corridor_Wall_6, 두께 1.12m)의 바깥 부분을 감싸는 벽돌 덩어리.
+        /// 바닥 윤곽에 안 들어가서 위아래층 외벽에는 없고 지금 층에만 회색 벽이 떠 보이므로, 모든 층에 같은 벽돌 덩어리를 둔다.
+        /// y = 0 ~ 층 높이 (층 바닥 기준, offset만큼 올림)
+        /// </summary>
+        private List<(Vector3, Vector3)> FinBoxes(float floorY, float offset)
+        {
+            var boxes = new List<(Vector3, Vector3)>();
+            if (root == null || hallLines.Count == 0) return boxes;
+            foreach (Transform piece in root)
+            {
+                if (!Starts(piece.name, "Corridor_Wall_") || !piece.TryGetComponent<MeshRenderer>(out var r)) continue;
+                var b = r.bounds;
+                if (b.size.x < 0.5f || b.size.z < 1f) continue;
+                foreach (var (zone, line, outward) in hallLines)
+                {
+                    if (b.center.x < zone.xMin || b.center.x > zone.xMax) continue;
+                    float z0, z1;
+                    if (outward < 0) { if (b.min.z > line - 0.5f) continue; z0 = b.min.z - 0.03f; z1 = Mathf.Min(b.max.z, line - 0.25f); }
+                    else { if (b.max.z < line + 0.5f) continue; z0 = Mathf.Max(b.min.z, line + 0.25f); z1 = b.max.z + 0.03f; }
+                    if (z1 <= z0) continue;
+                    float x0 = b.min.x - 0.03f, x1 = b.max.x + 0.03f;
+                    boxes.Add((new Vector3((x0 + x1) * 0.5f, offset + FacadeKit.FloorHeight * 0.5f, (z0 + z1) * 0.5f),
+                               new Vector3(x1 - x0, FacadeKit.FloorHeight, z1 - z0)));
+                }
+            }
+            return boxes;
+        }
+
+        private static bool Starts(string name, string prefix) => name.StartsWith(prefix, System.StringComparison.Ordinal);
+
+        /// <summary>창·기둥 없이 평평한 벽돌만 두는 외벽 선인지 (오목한 자리의 옆벽)</summary>
+        private bool Blank(FacadeRun r)
+        {
+            if (r.AlongX) return false;
+            foreach (var z in blankZones)
+                if (r.Line >= z.xMin && r.Line <= z.xMax && r.From >= z.yMin - 0.6f && r.To <= z.yMax + 0.6f) return true;
+            return false;
         }
 
         // 지금 층 바닥 판 (이름에 Floor, 얇고 높이 0 근처). 1층 구간·바깥 땅은 뺀다
@@ -170,6 +247,8 @@ namespace NightPatrol.Exterior
             patrolFacade.transform.position = new Vector3(0f, floorY, 0f);
             patrolFacade.SetActive(false);
 
+            var finBoxesStorey = FinBoxes(floorY, -FacadeKit.FloorHeight);   // 층 복제본 기준 (-H ~ 0)
+            var finStorey = finBoxesStorey.Count > 0 ? Own(FacadeKit.CombineBoxesMeters("PatrolFacade_WallFins", finBoxesStorey)) : null;
             var shell = MakeShell(edges, null);
             var nearest = stairWindows.Count == 0 ? shell : MakeShell(edges, stairWindows);
             GameObject Storey(Transform parent, string name, float top, bool nearestBelow = false)
@@ -182,6 +261,7 @@ namespace NightPatrol.Exterior
                 FacadeKit.Show(storey.transform, "Inside", meshes.back, inside);
                 FacadeKit.Show(storey.transform, "Bands", meshes.bands, concrete, FacadeKit.MeterTiling(concrete));
                 FacadeKit.Show(storey.transform, "Piers", meshes.piers, brick, FacadeKit.MeterTiling(brick));
+                if (finStorey != null) FacadeKit.Show(storey.transform, "WallFins", finStorey, brick, FacadeKit.MeterTiling(brick));
                 storey.SetActive(false);
                 return storey;
             }
@@ -193,7 +273,20 @@ namespace NightPatrol.Exterior
             for (int k = 1; k < MaxFloorsBelow; k++)
                 upperFloors.Add(Storey(patrolFacade.transform, $"Above_{k}", (k + 1) * height));
 
+            // 창 없는 옆벽은 생성기 벽 조각과 상관없이 지금 층 높이 전체를 벽돌로 덮음 (흰 벽 재질이 드러나지 않게)
+            var blankWalls = new List<(Vector3, Vector3)>();
+            foreach (var edge in edges)
+                if (Blank(edge)) AddBox(blankWalls, edge, edge.From, edge.To, 0f, FacadeKit.FloorHeight, 0f, 0.05f);
+            var finNow = FinBoxes(floorY, 0f);
+            if (finNow.Count > 0)
+                FacadeKit.Show(patrolFacade.transform, "WallFinsHere", Own(FacadeKit.CombineBoxesMeters("PatrolFacade_WallFinsHere", finNow)),
+                    brick, FacadeKit.MeterTiling(brick));
+            if (blankWalls.Count > 0)
+                FacadeKit.Show(patrolFacade.transform, "BlankSideWalls", Own(FacadeKit.CombineBoxesMeters("PatrolFacade_BlankSideWalls", blankWalls)),
+                    brick, FacadeKit.MeterTiling(brick));
+            PatrolWallCladding.BlankRun = Blank;
             southHall = PatrolWallCladding.Build(root, patrolFacade.transform, Runs, floorY, brick, concrete, facade, owned);
+            PatrolWallCladding.BlankRun = null;
             upperSlab = MakeEave(edges, stairWindows, ceiling, true, concrete, brick);
             roofEdge = MakeEave(edges, stairWindows, ceiling, false, concrete, brick);
         }
@@ -207,6 +300,11 @@ namespace NightPatrol.Exterior
             var piers = new List<(Vector3, Vector3)>();
             foreach (var edge in edges)
             {
+                if (Blank(edge))
+                {
+                    AddBox(piers, edge, edge.From, edge.To, bottom, 0f, 0f, 0.02f);   // 평평한 벽돌 판만
+                    continue;
+                }
                 foreach (var (span, top) in FacadeKit.SplitAtStairWindows(edge, stairWindows, 0f, below: true))
                 {
                     if (top <= bottom) continue;
@@ -238,6 +336,11 @@ namespace NightPatrol.Exterior
             var headers = new List<(Vector3, Vector3)>();
             foreach (var edge in edges)
             {
+                if (Blank(edge))
+                {
+                    AddBox(headers, edge, edge.From, edge.To, ceiling, FacadeKit.FloorHeight, -0.12f, 0.02f);   // 처마 없이 벽돌로 이음
+                    continue;
+                }
                 foreach (var (span, head) in FacadeKit.SplitAtStairWindows(edge, windows, ceiling + 0.02f, below: false))
                 {
                     float depth = hasUpperFloor ? overhangDepth : bandProtrude;
@@ -281,7 +384,7 @@ namespace NightPatrol.Exterior
         }
 
         // 유리는 불투명 벽보다 안쪽에 있으므로 우선 창 위 벽면을 측정한다.
-        private static float FaceLine(FacadeRun r, float floorY, float ceiling, int mask)
+        private static float FaceLine(FacadeRun r, float floorY, float ceiling, int mask, float tolerance = 0.8f)
         {
             var hits = new List<float>();
             var n = r.Normal;
@@ -301,7 +404,7 @@ namespace NightPatrol.Exterior
                 at = r.Line;
                 if (!Physics.Raycast(origin, -n, out var hit, 3.8f, mask, QueryTriggerInteraction.Ignore)) return false;
                 at = r.AlongX ? hit.point.z : hit.point.x;
-                return Mathf.Abs(at - r.Line) <= 0.8f;
+                return Mathf.Abs(at - r.Line) <= tolerance;
             }
         }
 
@@ -329,6 +432,9 @@ namespace NightPatrol.Exterior
     /// <summary>생성기가 실제로 막아 둔 벽 조각의 바깥면에만 외장과 창턱을 덧댄다.</summary>
     internal static class PatrolWallCladding
     {
+        /// <summary>창·기둥 없이 평평한 벽돌만 붙일 외벽 선 (LowerFloors가 Build 동안만 넣음)</summary>
+        internal static System.Predicate<FacadeRun> BlankRun;
+
         private sealed class Pieces
         {
             public readonly List<(Vector3, Vector3)> brickwork = new List<(Vector3, Vector3)>();
@@ -436,6 +542,11 @@ namespace NightPatrol.Exterior
                 var edge = run;
                 edge.Line = face;
                 float mid = (from + to) * 0.5f;
+                if (BlankRun != null && BlankRun(run))
+                {
+                    AddBox(target.brickwork, edge, mid, to - from, bottom, top, 0.04f);   // 창·창턱·기둥 없이 평평하게
+                    continue;
+                }
                 float cap = hasSill ? Mathf.Min(0.075f, top - bottom) : 0f;
                 if (top - cap > bottom)
                     AddBox(target.brickwork, edge, mid, to - from, bottom, top - cap, 0.04f);

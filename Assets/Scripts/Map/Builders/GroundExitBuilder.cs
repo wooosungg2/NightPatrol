@@ -71,8 +71,6 @@ namespace NightPatrol
 		static readonly Color PlateWhite = new Color(0.94f, 0.94f, 0.93f);
 		static readonly Color HeaderGrey = new Color(0.50f, 0.49f, 0.45f);    // 표찰·Schedule 판 위 띠
 		static readonly Color ExitGreen = new Color(0.10f, 0.65f, 0.30f);
-		static readonly Color Bark = new Color(0.20f, 0.16f, 0.12f);
-		static readonly Color Foliage = new Color(0.10f, 0.18f, 0.09f);
 
 		/// <summary>
 		/// 벽을 따라 책상 한 줄 (사진: 책상 옆면이 벽에 붙고 모두 같은 쪽을 봄, 의자는 각 책상 뒤).
@@ -227,32 +225,17 @@ namespace NightPatrol
 				NoCol(Box(chart, "Seats", new Vector3(0f, 0.05f - r * 0.05f, -0.0015f), new Vector3(0.22f, 0.025f, 0.001f), null, new Color(0.55f, 0.55f, 0.56f)));
 		}
 
-		// 나무: 줄기 + 잎 덩어리 몇 개 (밤이라 실루엣 정도)
+		// 나무: 휜 줄기 + 가지 + 울퉁불퉁한 잎 덩어리 (ProceduralTree). 크기 1 ≈ 높이 5.5m
 		internal static void Tree(Transform parent, Vector3 pos, float scale, System.Random rng)
 		{
 			var g = Group(parent, "Tree");
 			g.localPosition = pos;
-			float th = 3.2f * scale;
-			var trunk = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-			trunk.name = "Trunk";
-			trunk.transform.SetParent(g, false);
-			trunk.transform.localPosition = new Vector3(0f, th * 0.5f, 0f);
-			trunk.transform.localScale = new Vector3(0.22f * scale, th * 0.5f, 0.22f * scale);
-			trunk.isStatic = true;
-			DoorBuilder.Paint(trunk.GetComponent<Renderer>(), null, Bark);
-			NoCol(trunk);
+			// 예전과 같은 횟수만큼 rng를 써서 다시 생성해도 나머지(벤치·옹벽 등) 배치가 그대로
 			int blobs = 3 + rng.Next(3);
-			for (int i = 0; i < blobs; i++)
-			{
-				var b = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-				b.name = "Leaves";
-				b.transform.SetParent(g, false);
-				b.transform.localPosition = new Vector3((float)(rng.NextDouble() - 0.5) * 2f * scale, th + (float)rng.NextDouble() * 1.4f * scale, (float)(rng.NextDouble() - 0.5) * 2f * scale);
-				b.transform.localScale = Vector3.one * (1.6f + (float)rng.NextDouble() * 1.2f) * scale;
-				b.isStatic = true;
-				DoorBuilder.Paint(b.GetComponent<Renderer>(), null, Foliage);
-				NoCol(b);
-			}
+			double pick = 0;
+			for (int i = 0; i < blobs * 4; i++) pick += rng.NextDouble();
+			int variant = (int)(pick * 1000) % ProceduralTree.Variants;
+			NoCol(ProceduralTree.AddModel(g, scale, variant));
 		}
 
 		// 1인용 책상 (사진): 원목 상판 + 회색 철제 다리 4개 + 상판 아래 책받침. 기준점 = 바닥 가운데, 앞 = +Z

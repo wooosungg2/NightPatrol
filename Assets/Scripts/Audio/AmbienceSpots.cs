@@ -10,6 +10,7 @@ namespace NightPatrol.Audio
     /// 공간 배경음: 창가 빗소리·5층 유리지붕 빗소리·강의실 에어컨 소리를 그 자리에서 계속 낸다 (3D, 반복).
     /// Play가 시작되면 층 생성기(FloorGenerator)가 만든 맵을 읽어 소리 지점을 놓는다. 맵 코드·씬은 바꾸지 않고, 팀원이 붙일 것도 없다.
     /// - 창가 비: 복도 바깥 창(도면의 창문 벽)을 따라 몇 m마다, 강의실 창문(WindowUnit)마다. 강의실 창이 열려 있으면 더 크게
+    /// - 발코니 비: 서쪽 발코니(Balcony_Floor) 위. 바깥이라 열린 창만큼 크게
     /// - 유리지붕 비: 유리지붕(Skylight)이 켜진 층(5층)에서만
     /// - 에어컨: 강의실 천장 에어컨(AirCon)마다
     /// 플레이어와 지점 사이를 벽·닫힌 문이 막으면 작고 먹먹하게 들린다 (0.2초마다 확인). 1층 도착(엔딩)에서 천천히 사라진다.
@@ -167,6 +168,9 @@ namespace NightPatrol.Audio
                     AddSpot(Kind.SkylightRain, (Center(t.Find("Roof_L")) + Center(t.Find("Roof_R"))) * 0.5f, t, t, 1.5f, null, true);
                 else if (t.name == "AirCon")
                     AddSpot(Kind.AirCon, t.position + Vector3.down * 0.15f, t, t, 0.6f, null, true);
+                // 발코니: 바깥이라 비를 그대로 맞음 → 창가 비를 열린 창만큼 크게 (바닥 가운데, 귀 높이)
+                else if (t.name == "Balcony_Floor")
+                    AddSpot(Kind.WindowRain, Center(t) + Vector3.up * 1.4f, t, t, 1.2f, () => true, true);
             }
         }
 
