@@ -283,7 +283,7 @@ namespace NightPatrol
 
 		static readonly Dictionary<string, Material> glowCache = new Dictionary<string, Material>();
 
-		static Material GlowMaterial(Color c, int level)
+		internal static Material GlowMaterial(Color c, int level)
 		{
 			Color32 c32 = c;
 			string key = $"Glow_{c32.r:X2}{c32.g:X2}{c32.b:X2}_{level}";

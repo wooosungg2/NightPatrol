@@ -373,6 +373,12 @@ namespace NightPatrol
 		{
 			var b = Group(parent, "BrickBuilding");
 			b.localPosition = pos;
+			BrickFacade(b, w, h, rng);
+		}
+
+		/// <summary>벽돌 공학관 앞면을 묶음 b 안에 만든다 (b 기준: 앞면 가운데 바닥, 앞면이 -Z). 3공학관도 씀</summary>
+		internal static void BrickFacade(Transform b, float w, float h, System.Random rng)
+		{
 			Color brick = new Color(0.66f, 0.38f, 0.27f), pier = new Color(0.60f, 0.34f, 0.24f), frameC = new Color(0.62f, 0.64f, 0.64f), glass = new Color(0.10f, 0.16f, 0.15f), lit = new Color(0.95f, 0.86f, 0.62f);
 			NoCol(Box(b, "Mass", new Vector3(0f, h * 0.5f, 0.15f), new Vector3(w, h, 0.3f), brick));   // 앞면 판 (뒷면·옆면은 안 보여서 없음)
 			NoCol(Box(b, "Base", new Vector3(0f, 0.5f, -0.04f), new Vector3(w, 1f, 0.08f), new Color(0.62f, 0.62f, 0.60f)));

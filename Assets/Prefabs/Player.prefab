@@ -801,9 +801,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: NightPatrol::NightPatrol.Audio.AmbienceSpots
   windowRain:
     clip: {fileID: 8300000, guid: b833d0896c0c4dc69b91ee88d6fc8eb2, type: 3}
-    volume: 0.5
-    fullVolumeDistance: 1.5
-    silentDistance: 12
+    volume: 0.25
+    fullVolumeDistance: 1
+    silentDistance: 8
     spread: 120
   skylightRain:
     clip: {fileID: 0}
@@ -817,7 +817,7 @@ MonoBehaviour:
     fullVolumeDistance: 2
     silentDistance: 10
     spread: 90
-  windowSpacing: 6
+  windowSpacing: 10
   openWindowBoost: 1.8
   occludedVolume: 0.35
   occludedCutoff: 900

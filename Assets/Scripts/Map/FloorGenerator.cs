@@ -259,6 +259,7 @@ namespace NightPatrol
 			BuildGroundFloor(layout, variants);   // Id를 따로 붙이므로 AssignPatrolIds 다음 (101 → R01이 501과 겹치지 않게)
 			BuildNightExterior(layout, variants);  // 1층 목록을 채운 다음 (화분을 1층에서 숨김)
 			BuildFloor2Exit(layout, variants);    // 2층만: 205호 옆(홀 남쪽) 비상문
+			CampusExtrasBuilder.Build(transform, layout, campusGround);   // 1공 앞 나무 줄 + 2공 뒤 3공학관·공터 (2층 높이)
 			ClearStatic(campusGround);
 			ApplyGeneratedMaterials();             // 색만 칠한 바깥·1층 소품에 텍스처 재질
 			// 텍스처가 늘어나 보이지 않게 크기에 맞춰 반복 (재질 Tiling = 1m당 반복)
@@ -810,7 +811,7 @@ namespace NightPatrol
 			BoxLocal(g2, "Wall_L", -span * 0.5f, -dw * 0.5f, 0f, ceilingHeight, wT);
 			BoxLocal(g2, "Wall_R", dw * 0.5f, span * 0.5f, 0f, ceilingHeight, wT);
 			BoxLocal(g2, "Lintel", -dw * 0.5f, dw * 0.5f, dh, ceilingHeight, wT);
-			var door = DoorBuilder.Build(g2, dw, dh, wT, DoorStyle.SteelDouble, doorSettings, "Emergency_2F");
+			var door = DoorBuilder.Build(g2, dw, dh, wT, DoorStyle.GlassClear, doorSettings, "Emergency_2F");   // 유리문: 밖에 3공 공터가 보임
 			if (door != null) { door.playerCanUnlock = false; door.Id = "F2.EmergencyDoor.01"; }
 			FloorDetailBuilder.ExitSign(g2, new Vector3(0f, Mathf.Min(dh + 0.2f, ceilingHeight - 0.1f), -0.01f), Quaternion.Euler(0f, 180f, 0f));
 			var set = new FloorVariants.FloorSet { floor = 2 };
